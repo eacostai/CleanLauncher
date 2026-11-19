@@ -49,7 +49,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     private static final String EQ = "com.nwd.audioset/.home_horizontalActivity";
     private static final String SETTINGS = "com.android.car.setting/.home_horizontalActivity";
 
-    private static final long WEATHER_EVERY_MS = 30 * 60 * 1000;
+    private static final long WEATHER_EVERY_MS = 15 * 60 * 1000;
 
     private final Handler handler = new Handler();
     private NowPlaying nowPlaying;
@@ -60,7 +60,8 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     private TextView greeting, nameLine, askLine, weatherTemp, weatherDesc, weatherCity, weatherFeels, weatherMinMax,
             weatherHumidity, weatherWind;
-    private ImageView weatherIcon;
+    private WeatherSkyView sky;
+    private TextView weatherRain, weatherUv, weatherTip, docAlert, statDocs, statDocsCaption;
     private ImageView car, carLights, reflection;
     private boolean hasLightsImage;
     private TextView statKm, statMoving, statOil, themePill;
@@ -132,6 +133,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         startService(new Intent(this, GreeterService.class)
                 .putExtra(GreeterService.EXTRA_GREET_NOW, savedInstanceState == null));
         startService(new Intent(this, Odometer.class));
+        startService(new Intent(this, WifiKeeper.class));
         if (savedInstanceState == null) SplashActivity.show(this);
     }
 
@@ -183,6 +185,16 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
         LinearLayout status = new LinearLayout(this);
         status.setGravity(Gravity.CENTER_VERTICAL);
+        // SOAT / revisión técnica about to expire: an orange (or red) pill; touch opens the papers.
+        docAlert = Ui.text(this, "", 11, Color.WHITE);
+        docAlert.setTypeface(Typeface.DEFAULT_BOLD);
+        docAlert.setPadding(dp(10), dp(4), dp(12), dp(4));
+        docAlert.setCompoundDrawablePadding(dp(6));
+        Ui.pressable(docAlert, 0.94f);
+        docAlert.setOnClickListener(v -> startActivity(new Intent(this, DocsActivity.class)));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+        alp.rightMargin = dp(12);
+        status.addView(docAlert, alp);
         status.addView(barIcon(R.drawable.ic_wifi, "WiFi", this::openWifi), new LinearLayout.LayoutParams(dp(30), dp(30)));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(30), dp(30));
         blp.setMargins(dp(4), 0, dp(12), 0);
@@ -264,41 +276,71 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         askLine = left(Ui.text(this, "", 12, sub));
         c.addView(askLine);
 
+        // Live sky: colours and animation follow the real weather right now.
+        FrameLayout skyBox = new FrameLayout(this);
+        sky = new WeatherSkyView(this);
+        skyBox.addView(sky, new FrameLayout.LayoutParams(-1, -1));
+        skyBox.setElevation(dp(3));
         LinearLayout now = new LinearLayout(this);
-        now.setGravity(Gravity.CENTER_VERTICAL);
-        now.setPadding(0, dp(22), 0, dp(14));
-        weatherIcon = new ImageView(this);
-        weatherIcon.setImageResource(R.drawable.ic_w_cloud);
-        weatherIcon.setColorFilter(txt);
-        now.addView(weatherIcon, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        weatherTemp = Ui.text(this, "--°", 36, txt);
+        now.setOrientation(LinearLayout.VERTICAL);
+        now.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout tempRow = new LinearLayout(this);
+        tempRow.setGravity(Gravity.CENTER_VERTICAL);
+        weatherTemp = Ui.text(this, "--°", 40, Color.WHITE);
         weatherTemp.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         weatherTemp.setIncludeFontPadding(false);
-        weatherTemp.setPadding(dp(10), 0, dp(12), 0);
-        now.addView(weatherTemp);
-        LinearLayout desc = new LinearLayout(this);
-        desc.setOrientation(LinearLayout.VERTICAL);
-        weatherDesc = left(Ui.text(this, "Cargando el clima…", 13, txt));
-        desc.addView(weatherDesc);
-        weatherCity = left(Ui.text(this, "", 10, sub));
-        weatherCity.setPadding(0, dp(2), 0, 0);
-        desc.addView(weatherCity);
-        now.addView(desc, new LinearLayout.LayoutParams(0, -2, 1f));
-        c.addView(now);
-        weatherFeels = Ui.text(this, "", 10, sub); // kept for showWeather; not shown in this layout
-
-        weatherMinMax = weatherRow(c, "Máx / mín", true);
-        weatherHumidity = weatherRow(c, "Humedad", true);
-        weatherWind = weatherRow(c, "Viento", false);
+        weatherTemp.setShadowLayer(dp(4), 0, dp(1), 0x66000000);
+        tempRow.addView(weatherTemp);
+        now.addView(tempRow);
+        weatherDesc = left(Ui.text(this, "Cargando el clima…", 14, Color.WHITE));
+        weatherDesc.setTypeface(Typeface.DEFAULT_BOLD);
+        weatherDesc.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+        weatherDesc.setPadding(0, dp(2), 0, 0);
+        now.addView(weatherDesc);
+        weatherCity = left(Ui.text(this, "", 10, 0xE6FFFFFF));
+        weatherCity.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+        now.addView(weatherCity);
+        now.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        LinearLayout chips = new LinearLayout(this);
+        weatherMinMax = skyChip(chips, false);
+        weatherHumidity = skyChip(chips, true);
+        weatherWind = skyChip(chips, true);
+        now.addView(chips, new LinearLayout.LayoutParams(-1, -2));
+        skyBox.addView(now, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(150));
+        sbl.setMargins(0, dp(14), 0, dp(8));
+        c.addView(skyBox, sbl);
+        weatherFeels = weatherRow(c, "Sensación térmica", true);
+        weatherRain = weatherRow(c, "Lluvia hoy", true);
+        weatherUv = weatherRow(c, "Índice UV", false);
+        weatherTip = left(Ui.text(this, "", 10, Ui.ACCENT));
+        weatherTip.setPadding(0, dp(4), 0, 0);
+        c.addView(weatherTip);
         Ui.pressable(c, 0.98f);
         c.setOnClickListener(v -> fetchWeather(true));
         return c;
     }
 
+    /** Small frosted chip on the sky: max/min, humidity, wind. */
+    private TextView skyChip(LinearLayout parent, boolean gap) {
+        TextView t = Ui.text(this, "", 10, Color.WHITE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(6), dp(4), dp(6), dp(4));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(9));
+        bg.setColor(0x33FFFFFF);
+        bg.setStroke(dp(1), 0x40FFFFFF);
+        t.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        if (gap) lp.leftMargin = dp(5);
+        parent.addView(t, lp);
+        return t;
+    }
+
     private TextView weatherRow(LinearLayout parent, String caption, boolean divider) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(5), 0, dp(5));
+        r.setPadding(0, dp(4), 0, dp(4));
         r.addView(left(Ui.text(this, caption, 11, sub)), new LinearLayout.LayoutParams(0, -2, 1f));
         TextView v = Ui.text(this, "", 11, txt);
         r.addView(v);
@@ -465,7 +507,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         View glow = new View(this);
         GradientDrawable g = new GradientDrawable();
         g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        g.setColors(new int[]{0x993E82F7, 0x003E82F7});
+        g.setColors(new int[]{0x99FF7A1A, 0x00FF7A1A});
         g.setGradientRadius(dp(7));
         glow.setBackground(g);
         dot.addView(glow, new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER));
@@ -483,6 +525,17 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         View oilRow = (View) statOil.getParent();
         Ui.pressable(oilRow, 0.96f);
         oilRow.setOnClickListener(v -> startActivity(new Intent(this, OilActivity.class)));
+        View oilLine = new View(this);
+        oilLine.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x00FF7A1A, 0x55FF7A1A, 0xDDFF7A1A}));
+        LinearLayout.LayoutParams oll = new LinearLayout.LayoutParams(-1, dp(1));
+        oll.topMargin = dp(6);
+        hoy.addView(oilLine, oll);
+        statDocs = tripRow(hoy, "SOAT · REV. TÉCNICA", false);
+        statDocsCaption = (TextView) ((LinearLayout) statDocs.getParent()).getChildAt(1);
+        View docsRow = (View) statDocs.getParent();
+        Ui.pressable(docsRow, 0.96f);
+        docsRow.setOnClickListener(v -> startActivity(new Intent(this, DocsActivity.class)));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(112), -2);
         hlp.gravity = Gravity.END;
         col.addView(hoy, hlp);
@@ -526,7 +579,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         if (divider) {
             View d = new View(this);
             d.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0x003E82F7, 0x553E82F7, 0xDD3E82F7}));
+                    new int[]{0x00FF7A1A, 0x55FF7A1A, 0xDDFF7A1A}));
             parent.addView(d, new LinearLayout.LayoutParams(-1, dp(1)));
         }
         return v;
@@ -557,6 +610,42 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
             int left = Odometer.remainingKm(this);
             statOil.setText(left < 0 ? "¡Ya toca!" : withUnit(OilActivity.fmt(left), "km"));
             statOil.setTextColor(left < 0 ? Ui.ERROR : left <= Odometer.WARN_KM ? Ui.WARN : txt);
+        }
+        updateDocs();
+    }
+
+    /** SOAT / revisión técnica: nearest expiry in the HOY card and the alert pill in the top bar. */
+    private void updateDocs() {
+        int ds = Docs.daysLeft(this, Docs.SOAT), dr = Docs.daysLeft(this, Docs.RT);
+        if (ds == Docs.NONE && dr == Docs.NONE) {
+            statDocs.setText("Configurar");
+            statDocs.setTextColor(txt);
+            statDocsCaption.setText("SOAT · REV. TÉCNICA");
+        } else {
+            boolean soatFirst = dr == Docs.NONE || (ds != Docs.NONE && ds <= dr);
+            String doc = soatFirst ? Docs.SOAT : Docs.RT;
+            int d = soatFirst ? ds : dr;
+            statDocs.setText(d < 0 ? "¡Vencido!" : withUnit(String.valueOf(d), d == 1 ? "día" : "días"));
+            int lv = Docs.level(this, doc);
+            statDocs.setTextColor(lv >= Docs.URGENT ? Ui.ERROR : lv == Docs.SOON ? Ui.ACCENT : txt);
+            statDocsCaption.setText(soatFirst ? "VENCE EL SOAT" : "VENCE REV. TÉCNICA");
+        }
+        String alert = Docs.alertText(this);
+        if (alert == null) {
+            docAlert.setVisibility(View.GONE);
+        } else {
+            String urgent = Docs.mostUrgent(this);
+            boolean red = Docs.level(this, urgent) >= Docs.URGENT;
+            docAlert.setText(alert);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(12));
+            bg.setColor(red ? 0xFFE53935 : Ui.ACCENT);
+            docAlert.setBackground(bg);
+            Drawable warn = getDrawable(R.drawable.ic_warning).mutate();
+            warn.setTint(Color.WHITE);
+            warn.setBounds(0, 0, dp(14), dp(14));
+            docAlert.setCompoundDrawables(warn, null, null, null);
+            docAlert.setVisibility(View.VISIBLE);
         }
     }
 
@@ -651,15 +740,25 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     private void showWeather(Weather w) {
         if (w == null) return;
-        weatherIcon.setImageResource(w.icon());
-        weatherIcon.setColorFilter(txt);
+        sky.setWeather(w.code, w.isDay);
         weatherTemp.setText(w.temp + "°");
         weatherDesc.setText(w.description());
-        weatherCity.setText(w.city.isEmpty() ? "Clima" : w.city);
-        weatherFeels.setText("Sensación " + w.feelsLike + "°");
-        weatherMinMax.setText(w.max + "° / " + w.min + "°");
-        weatherHumidity.setText(w.humidity + "%");
+        weatherCity.setText(w.city.isEmpty() ? "Clima ahora" : w.city + " · ahora");
+        weatherMinMax.setText("↑" + w.max + "° ↓" + w.min + "°");
+        weatherHumidity.setText("💧" + w.humidity + "%");
         weatherWind.setText(w.wind + " km/h");
+        weatherFeels.setText(w.feelsLike + "°");
+        weatherRain.setText(w.rainChance < 0 ? "—" : w.rainChance + "%");
+        weatherRain.setTextColor(w.rainChance >= 50 ? 0xFF3FA2FF : txt);
+        if (w.uv < 0) {
+            weatherUv.setText("—");
+            weatherUv.setTextColor(txt);
+        } else {
+            String lvl = w.uv <= 2 ? "bajo" : w.uv <= 5 ? "moderado" : w.uv <= 7 ? "alto" : w.uv <= 10 ? "muy alto" : "extremo";
+            weatherUv.setText(w.uv + " · " + lvl);
+            weatherUv.setTextColor(w.uv <= 2 ? 0xFF2BB673 : w.uv <= 5 ? 0xFFE0B000 : w.uv <= 7 ? Ui.ACCENT : 0xFFE53935);
+        }
+        weatherTip.setText(w.tip());
     }
 
     private void fetchWeather(boolean force) {
@@ -973,10 +1072,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     /** Wi-Fi settings: the system screen, or the wireless settings on units without it. */
     private void openWifi() {
-        if (!safeStart(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
-                && !safeStart(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))) {
-            openSettings();
-        }
+        startActivity(new Intent(this, WifiActivity.class));
     }
 
     private void openBluetooth() {
@@ -1076,6 +1172,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         onNowPlayingChanged();
         handler.post(progressTick);
         fillMusicApps(); // apps installed or removed meanwhile
+        WifiKeeper.kick(this);
     }
 
     @Override

@@ -29,9 +29,9 @@ final class Ui {
     static final int PANEL = 0xFF1A1C20;
     static final int PANEL_ACTIVE = 0xFF24272C;
     static final int STROKE = 0xFF2A2D33;
-    static final int ACCENT = 0xFF3E82F7;
-    static final int ACCENT_LIGHT = 0xFF6FA3FF;
-    static final int ACCENT_DEEP = 0xFF1E2A40;
+    static final int ACCENT = 0xFFFF7A1A;
+    static final int ACCENT_LIGHT = 0xFFFFA45C;
+    static final int ACCENT_DEEP = 0xFF3A2414;
     static final int TEXT = 0xFFF0F2F5;
     static final int TEXT_2 = 0xFF8C929C;
     static final int WARN = 0xFFFFB020;
@@ -82,17 +82,17 @@ final class Ui {
             return base;
         }
         GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF1B2C8C, 0xFF20206E, 0xFF371764});
+                new int[]{0xFF2A2220, 0xFF1E1A19, 0xFF3A2416});
         GradientDrawable glowLeft = new GradientDrawable();
         glowLeft.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         glowLeft.setGradientRadius(dp(c, 520));
         glowLeft.setGradientCenter(0.15f, 0.1f);
-        glowLeft.setColors(new int[]{0x553FA9FF, 0x003FA9FF});
+        glowLeft.setColors(new int[]{0x55FF9A3C, 0x00FF9A3C});
         GradientDrawable glowRight = new GradientDrawable();
         glowRight.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         glowRight.setGradientRadius(dp(c, 560));
         glowRight.setGradientCenter(0.95f, 0.95f);
-        glowRight.setColors(new int[]{0x66B04CFF, 0x00B04CFF});
+        glowRight.setColors(new int[]{0x66FF5A1F, 0x00FF5A1F});
         return new LayerDrawable(new Drawable[]{base, glowLeft, glowRight});
     }
 

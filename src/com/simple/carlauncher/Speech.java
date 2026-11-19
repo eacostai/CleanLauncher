@@ -12,6 +12,9 @@ final class Speech {
 
     private Speech() { }
 
+    /** Prefix for a free sentence in the clip list (text-to-speech only, no recorded clip). */
+    static final String SAY = "say:";
+
     static String text(Context c, List<String> clips) {
         String name = Profile.name(c);
         String who = name.isEmpty() ? "" : ", " + name;
@@ -24,6 +27,7 @@ final class Speech {
     }
 
     private static String phrase(String clip, String who) {
+        if (clip.startsWith(SAY)) return clip.substring(SAY.length());
         switch (clip) {
             case "v_greet_morning": return "¡Buenos días" + who + "! Bienvenido.";
             case "v_greet_afternoon": return "¡Buenas tardes" + who + "! Bienvenido.";

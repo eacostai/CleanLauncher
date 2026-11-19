@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.simple.carlauncher"
-    android:versionCode="6"
-    android:versionName="6.0">
+    android:versionCode="7"
+    android:versionName="7.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:label="Inicio"
@@ -88,6 +91,19 @@
             android:name=".OilActivity"
             android:label="Aceite"
             android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
+        <activity
+            android:name=".DocsActivity"
+            android:label="Documentos"
+            android:windowSoftInputMode="adjustPan"
+            android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
+        <activity
+            android:name=".WifiActivity"
+            android:label="WiFi"
+            android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
+        <service android:name=".WifiKeeper" />
 
         <receiver android:name=".GreeterService$BootReceiver">
             <intent-filter>

@@ -27,7 +27,7 @@ public class Weather {
         void onWeather(Weather w);
     }
 
-    public final int temp, feelsLike, max, min, humidity, wind, code;
+    public final int temp, feelsLike, max, min, humidity, wind, code, rainChance, uv;
     public final boolean isDay;
     public final String city;
 
@@ -39,12 +39,14 @@ public class Weather {
         humidity = j.optInt("hum");
         wind = j.optInt("wind");
         code = j.optInt("code");
+        rainChance = j.optInt("rain", -1);
+        uv = j.optInt("uv", -1);
         isDay = j.optBoolean("day", true);
         city = j.optString("city", "");
     }
 
     public String description() {
-        if (code == 0) return isDay ? "Despejado" : "Noche despejada";
+        if (code == 0) return isDay ? "Soleado" : "Noche despejada";
         if (code == 1) return "Mayormente despejado";
         if (code == 2) return "Parcialmente nublado";
         if (code == 3) return "Nublado";
@@ -56,6 +58,17 @@ public class Weather {
         if (code == 85 || code == 86) return "Nevadas";
         if (code >= 95) return "Tormenta";
         return "—";
+    }
+
+    /** Short advice for the drive, from today's forecast. */
+    public String tip() {
+        if (code >= 95) return "Tormenta: maneja con luces y con calma";
+        if (rainChance >= 60 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "Pista mojada: más distancia al frenar";
+        if (code == 45 || code == 48) return "Neblina: enciende los neblineros";
+        if (uv >= 8 && isDay) return "Sol fuerte: usa lentes y bloqueador";
+        if (temp >= 28) return "Hace calor: hidrátate en el camino";
+        if (rainChance >= 30) return "Puede llover más tarde";
+        return isDay ? "Buen clima para manejar" : "Noche tranquila para manejar";
     }
 
     public int icon() {
@@ -99,7 +112,8 @@ public class Weather {
                         "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
                         + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,"
                         + "weather_code,wind_speed_10m,is_day"
-                        + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto",
+                        + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max"
+                        + "&forecast_days=1&timezone=auto",
                         lat, lon)));
                 JSONObject cur = r.getJSONObject("current");
                 JSONObject day = r.getJSONObject("daily");
@@ -112,6 +126,8 @@ public class Weather {
                 j.put("day", cur.getInt("is_day") == 1);
                 j.put("max", Math.round(day.getJSONArray("temperature_2m_max").getDouble(0)));
                 j.put("min", Math.round(day.getJSONArray("temperature_2m_min").getDouble(0)));
+                j.put("rain", day.getJSONArray("precipitation_probability_max").optInt(0, -1));
+                j.put("uv", (int) Math.round(day.getJSONArray("uv_index_max").optDouble(0, -1)));
                 j.put("city", city);
                 prefs(c).edit().putString("json", j.toString()).apply();
                 Weather w = new Weather(j);

@@ -93,7 +93,7 @@ public class SetupActivity extends Activity {
         carPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         card.addView(carPreview, new LinearLayout.LayoutParams(-1, dp(110)));
         LinearLayout photoRow = new LinearLayout(this);
-        photoRow.addView(button("Elegir foto", 0x334F7BFF, this::pickPhoto),
+        photoRow.addView(button("Elegir foto", 0x33FF7A1A, this::pickPhoto),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -2, 1f);
         qlp.leftMargin = dp(8);
@@ -119,16 +119,16 @@ public class SetupActivity extends Activity {
         card.setPadding(dp(18), dp(14), dp(18), dp(14));
         card.addView(label("Para que todo funcione"));
 
-        homeBtn = button("", 0x334F7BFF, () -> openSettings(new Intent(Settings.ACTION_HOME_SETTINGS)));
+        homeBtn = button("", 0x33FF7A1A, () -> openSettings(new Intent(Settings.ACTION_HOME_SETTINGS)));
         card.addView(spaced(homeBtn));
-        locationBtn = button("", 0x334F7BFF,
+        locationBtn = button("", 0x33FF7A1A,
                 () -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1));
         card.addView(spaced(locationBtn));
-        notifBtn = button("", 0x334F7BFF,
+        notifBtn = button("", 0x33FF7A1A,
                 () -> openSettings(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
         card.addView(spaced(notifBtn));
         if (Profile.isNwd(this)) {
-            overlayBtn = button("", 0x334F7BFF, () -> openSettings(new Intent(
+            overlayBtn = button("", 0x33FF7A1A, () -> openSettings(new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + getPackageName()))));
             card.addView(spaced(overlayBtn));
         }

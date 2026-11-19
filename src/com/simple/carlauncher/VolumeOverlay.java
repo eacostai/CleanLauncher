@@ -100,7 +100,7 @@ public class VolumeOverlay extends Service {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xF21A1C20);
         bg.setCornerRadius(dp(36));
-        bg.setStroke(dp(1), 0x663E82F7);
+        bg.setStroke(dp(1), 0x66FF7A1A);
         pill.setBackground(bg);
         pill.setElevation(dp(12));
 

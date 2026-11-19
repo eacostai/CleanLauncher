@@ -137,6 +137,7 @@ public class GreeterService extends Service {
 
     private void onCarOn() {
         SplashActivity.show(this);
+        WifiKeeper.kick(this); // back on the usual Wi-Fi (phone hotspot) right away
         handler.postDelayed(this::restoreAudio, 3000);
         schedule();
     }
@@ -232,6 +233,8 @@ public class GreeterService extends Service {
             if (left < 0) clips.add("v_oil_due");
             else if (left <= Odometer.WARN_KM) clips.add("v_oil_soon");
         }
+        String docs = Docs.spokenWarning(this); // SOAT / revisión técnica about to expire
+        if (docs != null) clips.add(Speech.SAY + docs);
         clips.add("v_seatbelt");
         clips.add("v_careful");
         return clips;
@@ -317,6 +320,7 @@ public class GreeterService extends Service {
             c.startService(new Intent(c, GreeterService.class));
             c.startService(new Intent(c, VolumeOverlay.class));
             c.startService(new Intent(c, Odometer.class));
+            c.startService(new Intent(c, WifiKeeper.class));
         }
     }
 }

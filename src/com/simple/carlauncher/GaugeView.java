@@ -113,7 +113,7 @@ public class GaugeView extends View {
             if (i == 0) line.moveTo(x, yOf(x));
             else line.lineTo(x, yOf(x));
         }
-        fill.setShader(new LinearGradient(0, top, 0, bottom, 0x663E82F7, 0x1A3E82F7, Shader.TileMode.CLAMP));
+        fill.setShader(new LinearGradient(0, top, 0, bottom, 0x66FF7A1A, 0x1AFF7A1A, Shader.TileMode.CLAMP));
     }
 
     @Override
