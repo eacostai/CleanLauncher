@@ -357,7 +357,9 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         boolean night = h >= 19 || h < 5;
         greeting.setText(h < 5 ? "Buenas noches" : h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches");
-        nameLine.setText(Profile.name(this));
+        String n = Profile.name(this);
+        nameLine.setText(n);
+        nameLine.setTextSize(n.length() <= 7 ? 34 : n.length() <= 11 ? 27 : 22); // "Eddy Maicol" fits the card
         askLine.setText(night ? "¿A dónde vamos esta noche?" : "¿A dónde vamos hoy?");
     }
 
