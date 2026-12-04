@@ -5,13 +5,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Paint;
 import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -24,6 +19,7 @@ import android.os.Handler;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
@@ -38,11 +34,12 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * Home screen in a glossy, Tesla-like style. Thin top bar: time and date, Kia logo, Wi-Fi,
- * Bluetooth and the theme pill. Left gloss card: greeting and weather. Right: a small HOY card
- * (today's trip) over a faint, frameless live map. Centre: the Sorento (headlights on at night or
- * on touch) with its reflection on the floor. Bottom: the music card, the GPS speedometer and the
- * gloss icon dock. Day (light) and night (dark) looks; auto switches at 6 p.m. / car lights.
+ * Home screen, glass style (v8). Left glass column: the round sport speedometer and the Sorento
+ * seen from above (solid roof, carbon-fibre bonnet; headlights at night or on touch). Top bar:
+ * time, date, alerts, greeting, Wi-Fi, Bluetooth and theme. Centre: the offline Peru map, Tesla
+ * style, following the GPS live. Right: a compact weather card and the "Mantenimiento" card with
+ * only SOAT, revisión técnica, mantenimiento, km recorridos hoy and horas recorridas hoy.
+ * Bottom: music bar and the icon dock. Day and night looks; auto switches at 6 p.m. / car lights.
  */
 public class MainActivity extends Activity implements NowPlaying.Listener {
 
@@ -56,15 +53,15 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     // Home palette (day or night).
     private boolean dark;
-    private int txt, sub, sep, bgTop, bgBottom, card0, card1, outline, highlight;
+    private int txt, sub, sep, glass0, glass1, glassLine, sheen, chipBg;
 
-    private TextView greeting, nameLine, askLine, weatherTemp, weatherDesc, weatherCity, weatherFeels, weatherMinMax,
-            weatherHumidity, weatherWind;
+    private TextView greeting, weatherTemp, weatherDesc, weatherCity, weatherMore, docAlert, placeLine, gpsLine;
     private WeatherSkyView sky;
-    private TextView weatherRain, weatherUv, weatherTip, docAlert, statDocs, statDocsCaption;
-    private ImageView car, carLights, reflection;
+    private TextView mSoat, mRt, mOil, mKm, mHours;
+    private View mSoatBar, mRtBar, mOilBar;
+    private ImageView car, carLights;
     private boolean hasLightsImage;
-    private TextView statKm, statMoving, statOil, themePill;
+    private TextView themePill, soatShort;
     private boolean createdDark;
     private String createdProfile;
     private long lastWeatherFetch;
@@ -79,9 +76,8 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     private LevelBar progress;
 
     private static final long GPS_STALE_MS = 5000;
-    private static final int GAUGE_DP = 100;
-    private GaugeView gauge;
-    private MapView map;
+    private SportGaugeView gauge;
+    private PeruMapView map;
     private Location lastGps;
     private long lastGpsAt = -GPS_STALE_MS;
 
@@ -94,30 +90,43 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         super.onCreate(savedInstanceState);
         dark = Ui.isDark(this);
         if (dark) {
-            txt = 0xFFF0F2F5; sub = 0xFF8C929C; sep = 0xFF2A2D33; bgTop = 0xFF181A1F; bgBottom = 0xFF050608;
-            card0 = 0xFF282B32; card1 = 0xFF121317; outline = 0xFF383C44; highlight = 0x22FFFFFF;
+            txt = 0xFFF0F2F5; sub = 0xFF97A0AD; sep = 0x1FFFFFFF;
+            glass0 = 0x24FFFFFF; glass1 = 0x0FFFFFFF; glassLine = 0x2EFFFFFF; sheen = 0x1AFFFFFF; chipBg = 0x99141822;
         } else {
-            txt = 0xFF17191C; sub = 0xFF6E747E; sep = 0xFFDCDFE4; bgTop = 0xFFFAFBFC; bgBottom = 0xFFD8DDE4;
-            card0 = 0xFFFFFFFF; card1 = 0xFFECEFF3; outline = 0xFFCDD2DA; highlight = 0x78FFFFFF;
+            txt = 0xFF16191E; sub = 0xFF667080; sep = 0x1A10204A;
+            glass0 = 0xB3FFFFFF; glass1 = 0x80FFFFFF; glassLine = 0xE6FFFFFF; sheen = 0x66FFFFFF; chipBg = 0xD9FFFFFF;
         }
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{bgTop, bgBottom}));
-        // Soft diagonal sheen across the screen, like light on glass.
-        View sheen = new View(this);
-        sheen.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0x00FFFFFF, dark ? 0x0CFFFFFF : 0x30FFFFFF, 0x00FFFFFF, 0x00FFFFFF}));
-        root.addView(sheen, new FrameLayout.LayoutParams(-1, -1));
+        // Plain background with soft coloured glows behind the glass (no city picture).
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, dark
+                ? new int[]{0xFF0D1220, 0xFF0A0C14, 0xFF05060A} : new int[]{0xFFEDF2F9, 0xFFF4F1EE, 0xFFE2E8F0}));
+        addGlow(root, Gravity.TOP | Gravity.END, 520, dark ? 0x40FF7A1A : 0x4DFFB070);
+        addGlow(root, Gravity.BOTTOM | Gravity.START, 460, dark ? 0x382E6BFF : 0x405AA0FF);
+        addGlow(root, Gravity.BOTTOM | Gravity.END, 360, dark ? 0x2200BFC8 : 0x3378DCD2);
 
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), 0, dp(14), dp(6));
-        content.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(38)));
-        content.addView(buildMiddle(), new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(50));
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(8), dp(8), dp(10), dp(8));
+        row.addView(buildLeft(), new LinearLayout.LayoutParams(dp(232), -1));
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
+        main.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(36)));
+        LinearLayout middle = new LinearLayout(this);
+        middle.addView(buildMapCard(), new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(196), -1);
+        rlp.leftMargin = dp(8);
+        middle.addView(buildRight(), rlp);
+        main.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, dp(56));
+        mlp.topMargin = dp(8);
+        main.addView(buildMusicBar(), mlp);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(48));
         dlp.topMargin = dp(8);
-        content.addView(buildDock(), dlp);
-        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        main.addView(buildDock(), dlp);
+        LinearLayout.LayoutParams mainLp = new LinearLayout.LayoutParams(0, -1, 1f);
+        mainLp.leftMargin = dp(10);
+        row.addView(main, mainLp);
+        root.addView(row, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
         nowPlaying = NowPlaying.get(this);
@@ -137,245 +146,78 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         if (savedInstanceState == null) SplashActivity.show(this);
     }
 
-    /** Gloss card: vertical gradient, thin outline, a shine on the upper half and a soft drop shadow. */
-    private Drawable glossBg(int radius) {
-        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{card0, card1});
+    private void addGlow(FrameLayout root, int gravity, int sizeDp, int color) {
+        View v = new View(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g.setColors(new int[]{color, color & 0x00FFFFFF});
+        g.setGradientRadius(dp(sizeDp) / 2f);
+        v.setBackground(g);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp), gravity);
+        int off = -dp(sizeDp) / 4;
+        lp.setMargins(off, off, off, off);
+        root.addView(v, lp);
+    }
+
+    /** Frosted glass panel: translucent fill, bright thin edge and a diagonal sheen. */
+    private Drawable glassBg(int radius) {
+        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{glass0, glass1});
         base.setCornerRadius(dp(radius));
-        base.setStroke(dp(1), outline);
-        GradientDrawable shine = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{highlight, 0x00FFFFFF, 0x00FFFFFF});
+        base.setStroke(dp(1), glassLine);
+        GradientDrawable shine = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{sheen, 0x00FFFFFF, 0x00FFFFFF});
         shine.setCornerRadius(dp(radius));
         return new LayerDrawable(new Drawable[]{base, shine});
     }
 
-    private <T extends View> T gloss(T v, int radius) {
-        v.setBackground(glossBg(radius));
-        v.setElevation(dp(dark ? 10 : 6));
+    private <T extends View> T glass(T v, int radius) {
+        v.setBackground(glassBg(radius));
         return v;
     }
 
-    // ---------- Top bar: time and date, Kia logo, Wi-Fi / Bluetooth, theme ----------
-
-    private View buildTopBar() {
-        FrameLayout bar = new FrameLayout(this);
-
-        LinearLayout clock = new LinearLayout(this);
-        clock.setGravity(Gravity.CENTER_VERTICAL);
-        TextClock time = new TextClock(this);
-        time.setFormat12Hour("h:mm a");
-        time.setFormat24Hour("H:mm");
-        time.setTextSize(15);
-        time.setTextColor(txt);
-        time.setTypeface(Typeface.DEFAULT_BOLD);
-        clock.addView(time);
-        TextClock date = new TextClock(this);
-        date.setFormat12Hour("EEEE d 'de' MMMM");
-        date.setFormat24Hour("EEEE d 'de' MMMM");
-        date.setTextSize(12);
-        date.setTextColor(sub);
-        date.setPadding(dp(14), 0, 0, 0);
-        clock.addView(date);
-        bar.addView(clock, new FrameLayout.LayoutParams(-2, -1, Gravity.START));
-
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.kia_logo);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setColorFilter(txt, PorterDuff.Mode.SRC_IN);
-        bar.addView(logo, new FrameLayout.LayoutParams(dp(78), dp(22), Gravity.CENTER));
-
-        LinearLayout status = new LinearLayout(this);
-        status.setGravity(Gravity.CENTER_VERTICAL);
-        // SOAT / revisión técnica about to expire: an orange (or red) pill; touch opens the papers.
-        docAlert = Ui.text(this, "", 11, Color.WHITE);
-        docAlert.setTypeface(Typeface.DEFAULT_BOLD);
-        docAlert.setPadding(dp(10), dp(4), dp(12), dp(4));
-        docAlert.setCompoundDrawablePadding(dp(6));
-        Ui.pressable(docAlert, 0.94f);
-        docAlert.setOnClickListener(v -> startActivity(new Intent(this, DocsActivity.class)));
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
-        alp.rightMargin = dp(12);
-        status.addView(docAlert, alp);
-        status.addView(barIcon(R.drawable.ic_wifi, "WiFi", this::openWifi), new LinearLayout.LayoutParams(dp(30), dp(30)));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(30), dp(30));
-        blp.setMargins(dp(4), 0, dp(12), 0);
-        status.addView(barIcon(R.drawable.ic_bluetooth, "Bluetooth", this::openBluetooth), blp);
-        themePill = Ui.text(this, "", 10, txt);
-        themePill.setTypeface(Typeface.DEFAULT_BOLD);
-        themePill.setLetterSpacing(0.06f);
-        themePill.setPadding(dp(12), dp(4), dp(12), dp(4));
-        GradientDrawable pill = new GradientDrawable();
-        pill.setCornerRadius(dp(12));
-        pill.setColor(card0);
-        pill.setStroke(dp(1), outline);
-        themePill.setBackground(pill);
-        Ui.pressable(themePill, 0.94f);
-        themePill.setOnClickListener(v -> cycleTheme());
-        status.addView(themePill);
-        updateThemePill();
-        bar.addView(status, new FrameLayout.LayoutParams(-2, -1, Gravity.END));
-        return bar;
+    private GradientDrawable chip(int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(radius));
+        g.setColor(chipBg);
+        g.setStroke(dp(1), glassLine);
+        return g;
     }
 
-    private ImageView barIcon(int icon, String name, Runnable action) {
-        ImageView iv = new ImageView(this);
-        iv.setImageResource(icon);
-        iv.setColorFilter(txt);
-        iv.setContentDescription(name);
-        iv.setPadding(dp(6), dp(6), dp(6), dp(6));
-        Ui.pressable(iv, 0.85f);
-        iv.setOnClickListener(v -> action.run());
-        return iv;
-    }
+    // ---------- Left column: sport speedometer and the Sorento from above ----------
 
-    // ---------- Middle: cards around the car, music and speedometer at the bottom ----------
+    private View buildLeft() {
+        LinearLayout col = glass(new LinearLayout(this), 22);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(8), dp(8), dp(8), dp(6));
 
-    private View buildMiddle() {
-        FrameLayout mid = new FrameLayout(this);
-        mid.setClipChildren(false);
-
-        // Car first, so the cards and their shadows sit above it.
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -1);
-        clp.setMargins(dp(250), 0, dp(250), dp(GAUGE_DP));
-        mid.addView(buildCar(), clp);
-
-        gauge = new GaugeView(this, txt, sub);
+        gauge = new SportGaugeView(this);
         gauge.setOnClickListener(v -> fixGps());
-        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(-1, dp(GAUGE_DP), Gravity.BOTTOM);
-        glp.leftMargin = dp(336);
-        glp.bottomMargin = dp(2);
-        mid.addView(gauge, glp);
+        col.addView(gauge, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(234), -2, Gravity.TOP | Gravity.START);
-        llp.topMargin = dp(8);
-        mid.addView(buildGreetingCard(), llp);
+        LinearLayout info = new LinearLayout(this);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setPadding(dp(6), dp(4), dp(6), dp(2));
+        View dot = new View(this);
+        dot.setBackground(Ui.circle(0xFF33D17A));
+        info.addView(dot, new LinearLayout.LayoutParams(dp(7), dp(7)));
+        gpsLine = Ui.text(this, "GPS", 10, sub);
+        gpsLine.setTypeface(Typeface.DEFAULT_BOLD);
+        gpsLine.setPadding(dp(5), 0, 0, 0);
+        info.addView(gpsLine, new LinearLayout.LayoutParams(0, -2, 1f));
+        soatShort = Ui.text(this, "", 10, Ui.ACCENT);
+        soatShort.setTypeface(Typeface.DEFAULT_BOLD);
+        info.addView(soatShort);
+        col.addView(info, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(250), -1, Gravity.TOP | Gravity.END);
-        rlp.setMargins(0, dp(8), 0, dp(GAUGE_DP + 4));
-        mid.addView(buildRight(), rlp);
-
-        mid.addView(buildMusicCard(), new FrameLayout.LayoutParams(dp(307), -2, Gravity.BOTTOM | Gravity.START));
-        return mid;
+        col.addView(buildCar(), new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView model = Ui.text(this, spaced(Profile.MODEL), 10, sub);
+        model.setLetterSpacing(0.3f);
+        col.addView(model, new LinearLayout.LayoutParams(-1, -2));
+        return col;
     }
-
-    // ---------- Left card: greeting and weather ----------
-
-    private View buildGreetingCard() {
-        LinearLayout c = gloss(new LinearLayout(this), 18);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(14), dp(16), dp(10));
-
-        greeting = left(Ui.text(this, "", 11, sub));
-        greeting.setAllCaps(true);
-        greeting.setLetterSpacing(0.08f);
-        c.addView(greeting);
-        nameLine = left(Ui.text(this, "", 34, txt));
-        nameLine.setTypeface(Typeface.DEFAULT_BOLD);
-        nameLine.setIncludeFontPadding(false);
-        nameLine.setPadding(0, dp(6), 0, dp(4));
-        c.addView(nameLine);
-        askLine = left(Ui.text(this, "", 12, sub));
-        c.addView(askLine);
-
-        // Live sky: colours and animation follow the real weather right now.
-        FrameLayout skyBox = new FrameLayout(this);
-        sky = new WeatherSkyView(this);
-        skyBox.addView(sky, new FrameLayout.LayoutParams(-1, -1));
-        skyBox.setElevation(dp(3));
-        LinearLayout now = new LinearLayout(this);
-        now.setOrientation(LinearLayout.VERTICAL);
-        now.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LinearLayout tempRow = new LinearLayout(this);
-        tempRow.setGravity(Gravity.CENTER_VERTICAL);
-        weatherTemp = Ui.text(this, "--°", 40, Color.WHITE);
-        weatherTemp.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        weatherTemp.setIncludeFontPadding(false);
-        weatherTemp.setShadowLayer(dp(4), 0, dp(1), 0x66000000);
-        tempRow.addView(weatherTemp);
-        now.addView(tempRow);
-        weatherDesc = left(Ui.text(this, "Cargando el clima…", 14, Color.WHITE));
-        weatherDesc.setTypeface(Typeface.DEFAULT_BOLD);
-        weatherDesc.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
-        weatherDesc.setPadding(0, dp(2), 0, 0);
-        now.addView(weatherDesc);
-        weatherCity = left(Ui.text(this, "", 10, 0xE6FFFFFF));
-        weatherCity.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
-        now.addView(weatherCity);
-        now.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        LinearLayout chips = new LinearLayout(this);
-        weatherMinMax = skyChip(chips, false);
-        weatherHumidity = skyChip(chips, true);
-        weatherWind = skyChip(chips, true);
-        now.addView(chips, new LinearLayout.LayoutParams(-1, -2));
-        skyBox.addView(now, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(150));
-        sbl.setMargins(0, dp(14), 0, dp(8));
-        c.addView(skyBox, sbl);
-        weatherFeels = weatherRow(c, "Sensación térmica", true);
-        weatherRain = weatherRow(c, "Lluvia hoy", true);
-        weatherUv = weatherRow(c, "Índice UV", false);
-        weatherTip = left(Ui.text(this, "", 10, Ui.ACCENT));
-        weatherTip.setPadding(0, dp(4), 0, 0);
-        c.addView(weatherTip);
-        Ui.pressable(c, 0.98f);
-        c.setOnClickListener(v -> fetchWeather(true));
-        return c;
-    }
-
-    /** Small frosted chip on the sky: max/min, humidity, wind. */
-    private TextView skyChip(LinearLayout parent, boolean gap) {
-        TextView t = Ui.text(this, "", 10, Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(6), dp(4), dp(6), dp(4));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(9));
-        bg.setColor(0x33FFFFFF);
-        bg.setStroke(dp(1), 0x40FFFFFF);
-        t.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-        if (gap) lp.leftMargin = dp(5);
-        parent.addView(t, lp);
-        return t;
-    }
-
-    private TextView weatherRow(LinearLayout parent, String caption, boolean divider) {
-        LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(4), 0, dp(4));
-        r.addView(left(Ui.text(this, caption, 11, sub)), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView v = Ui.text(this, "", 11, txt);
-        r.addView(v);
-        parent.addView(r);
-        if (divider) {
-            View d = new View(this);
-            d.setBackgroundColor(sep);
-            parent.addView(d, new LinearLayout.LayoutParams(-1, dp(1)));
-        }
-        return v;
-    }
-
-    private void updateGreeting() {
-        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        boolean night = h >= 19 || h < 5;
-        greeting.setText(h < 5 ? "Buenas noches" : h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches");
-        String n = Profile.name(this);
-        nameLine.setText(n);
-        nameLine.setTextSize(n.length() <= 7 ? 34 : n.length() <= 11 ? 27 : 22); // "Eddy Maicol" fits the card
-        askLine.setText(night ? "¿A dónde vamos esta noche?" : "¿A dónde vamos hoy?");
-    }
-
-    // ---------- Centre: the car with its reflection ----------
 
     private View buildCar() {
-        FrameLayout carArea = new FrameLayout(this);
-        View shadow = new View(this);
-        GradientDrawable sh = new GradientDrawable();
-        sh.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        sh.setColors(new int[]{dark ? 0xCC000000 : 0x66000000, 0x00000000});
-        shadow.setBackground(sh);
-        reflection = new ImageView(this);
-        reflection.setScaleType(ImageView.ScaleType.FIT_XY);
-        carArea.addView(reflection, new FrameLayout.LayoutParams(0, 0));
-        carArea.addView(shadow, new FrameLayout.LayoutParams(0, 0));
         FrameLayout carBox = new FrameLayout(this);
         car = new ImageView(this);
         car.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -383,9 +225,18 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         carLights.setScaleType(ImageView.ScaleType.FIT_CENTER);
         carLights.setAlpha(0f);
         Bitmap own = Profile.carPhoto(this);
+        int top = getResources().getIdentifier("sorento_top", "drawable", getPackageName());
+        int topLights = getResources().getIdentifier("sorento_top_lights", "drawable", getPackageName());
         int bundled = Profile.bundledCar(this, false), bundledLights = Profile.bundledCar(this, true);
         if (own != null) {
             car.setImageBitmap(own);
+        } else if (top != 0 && bundled != 0) {
+            // The owner's Sorento, seen from above (shared builds leave it out with the photos).
+            car.setImageResource(top);
+            if (topLights != 0) {
+                carLights.setImageResource(topLights);
+                hasLightsImage = true;
+            }
         } else if (bundled != 0) {
             car.setImageResource(bundled);
             if (bundledLights != 0) {
@@ -398,7 +249,6 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         }
         carBox.addView(car, new FrameLayout.LayoutParams(-1, -1));
         carBox.addView(carLights, new FrameLayout.LayoutParams(-1, -1));
-        carArea.addView(carBox, new FrameLayout.LayoutParams(0, 0));
         // Touch: headlights on / off. Long press: profile (name, car photo).
         carBox.setOnClickListener(v -> {
             lightsManual = !lightsShown();
@@ -408,14 +258,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
             startActivity(new Intent(this, SetupActivity.class));
             return true;
         });
-
-        TextView model = Ui.text(this, spaced(Profile.MODEL), 12, sub);
-        model.setLetterSpacing(0.25f);
-        carArea.addView(model, new FrameLayout.LayoutParams(-1, -2));
-        carArea.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) carArea.post(() -> placeCar(carArea, carBox, model, shadow));
-        });
-        return carArea;
+        return carBox;
     }
 
     private static String spaced(String s) {
@@ -424,170 +267,283 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         return b.toString();
     }
 
-    /** Car as large as fits, a soft shadow and a faint mirror image under the wheels, the model name below. */
-    private void placeCar(FrameLayout area, View carBox, TextView model, View shadow) {
-        int w = area.getWidth(), h = area.getHeight();
-        if (w == 0 || h == 0) return;
-        Drawable d = car.getDrawable();
-        float ratio = d != null && d.getIntrinsicWidth() > 0
-                ? d.getIntrinsicHeight() / (float) d.getIntrinsicWidth() : 0.56f;
-        model.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        int mh = model.getMeasuredHeight(), gap = dp(16);
-        int cw = w, ch = Math.round(cw * ratio);
-        int max = Math.round((h - mh - gap) * 0.9f);
-        if (ch > max) {
-            ch = max;
-            cw = Math.round(ch / ratio);
-        }
-        int top = Math.max(dp(4), Math.round((h - ch - mh - gap) * 0.4f));
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(cw, ch, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        clp.topMargin = top;
-        carBox.setLayoutParams(clp);
+    // ---------- Top bar: time and date, alerts, greeting, Wi-Fi / Bluetooth, theme ----------
 
-        int sw = Math.round(cw * 0.9f), shh = Math.round(ch * 0.22f);
-        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(sw, shh, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        slp.topMargin = top + ch - shh * 2 / 3;
-        shadow.setLayoutParams(slp);
-        ((GradientDrawable) shadow.getBackground()).setGradientRadius(sw / 2f);
-        shadow.setScaleY(0.35f);
+    private View buildTopBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(4), 0, dp(2), dp(4));
 
-        Bitmap mirror = mirror(d, cw, ch, 0.45f, dark ? 70 : 60);
-        if (mirror != null) {
-            reflection.setImageBitmap(mirror);
-            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(cw, mirror.getHeight(),
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            rlp.topMargin = top + ch - Math.round(ch * 0.1f);
-            reflection.setLayoutParams(rlp);
-        }
+        TextClock time = new TextClock(this);
+        time.setFormat12Hour("h:mm a");
+        time.setFormat24Hour("H:mm");
+        time.setTextSize(17);
+        time.setTextColor(txt);
+        time.setTypeface(Typeface.DEFAULT_BOLD);
+        bar.addView(time);
+        TextClock date = new TextClock(this);
+        date.setFormat12Hour("EEEE d 'de' MMMM");
+        date.setFormat24Hour("EEEE d 'de' MMMM");
+        date.setTextSize(12);
+        date.setTextColor(sub);
+        date.setPadding(dp(12), 0, 0, 0);
+        bar.addView(date);
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        mlp.topMargin = top + ch + gap;
-        model.setLayoutParams(mlp);
+        // SOAT / revisión técnica about to expire: an orange (or red) pill; touch opens the papers.
+        docAlert = Ui.text(this, "", 11, Color.WHITE);
+        docAlert.setTypeface(Typeface.DEFAULT_BOLD);
+        docAlert.setPadding(dp(10), dp(4), dp(12), dp(4));
+        docAlert.setCompoundDrawablePadding(dp(6));
+        Ui.pressable(docAlert, 0.94f);
+        docAlert.setOnClickListener(v -> startActivity(new Intent(this, DocsActivity.class)));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+        alp.rightMargin = dp(12);
+        bar.addView(docAlert, alp);
+
+        greeting = Ui.text(this, "", 12, sub);
+        greeting.setSingleLine(true);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
+        glp.rightMargin = dp(8);
+        bar.addView(greeting, glp);
+        bar.addView(barIcon(R.drawable.ic_wifi, "WiFi", this::openWifi), new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        blp.setMargins(dp(2), 0, dp(8), 0);
+        bar.addView(barIcon(R.drawable.ic_bluetooth, "Bluetooth", this::openBluetooth), blp);
+        themePill = Ui.text(this, "", 10, txt);
+        themePill.setTypeface(Typeface.DEFAULT_BOLD);
+        themePill.setLetterSpacing(0.06f);
+        themePill.setPadding(dp(11), dp(4), dp(11), dp(4));
+        themePill.setBackground(chip(12));
+        Ui.pressable(themePill, 0.94f);
+        themePill.setOnClickListener(v -> cycleTheme());
+        bar.addView(themePill);
+        updateThemePill();
+        return bar;
     }
 
-    /** The lower part of the car flipped upside down, fading out: its reflection on a glossy floor. */
-    private static Bitmap mirror(Drawable src, int w, int h, float part, int alpha) {
-        if (src == null || src.getConstantState() == null || w <= 0 || h <= 0) return null;
-        int rh = Math.max(1, Math.round(h * part));
-        try {
-            Drawable d = src.getConstantState().newDrawable().mutate();
-            Bitmap b = Bitmap.createBitmap(w, rh, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(b);
-            c.save();
-            c.translate(0, h);
-            c.scale(1, -1);
-            d.setBounds(0, 0, w, h);
-            d.draw(c);
-            c.restore();
-            Paint mask = new Paint();
-            mask.setShader(new LinearGradient(0, 0, 0, rh, alpha << 24, 0, Shader.TileMode.CLAMP));
-            mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-            c.drawRect(0, 0, w, rh, mask);
-            return b;
-        } catch (OutOfMemoryError e) {
-            return null;
-        }
+    private ImageView barIcon(int icon, String name, Runnable action) {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icon);
+        iv.setColorFilter(sub);
+        iv.setContentDescription(name);
+        iv.setPadding(dp(6), dp(6), dp(6), dp(6));
+        Ui.pressable(iv, 0.85f);
+        iv.setOnClickListener(v -> action.run());
+        return iv;
     }
 
-    // ---------- Right: small HOY card over a faint live map ----------
+    private void updateGreeting() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String g = h < 5 ? "Buenas noches" : h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+        greeting.setText(g + ", " + Profile.name(this));
+    }
+
+    // ---------- Centre: offline Peru map, live GPS ----------
+
+    private View buildMapCard() {
+        FrameLayout card = glass(new FrameLayout(this), 22);
+        card.setPadding(dp(1), dp(1), dp(1), dp(1));
+        FrameLayout clip = new FrameLayout(this);
+        clip.setClipToOutline(true);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(21));
+        shape.setColor(0xFF000000);
+        clip.setBackground(shape);
+        map = new PeruMapView(this);
+        map.setDark(dark);
+        map.setListener(place -> placeLine.setText(place));
+        clip.addView(map, new FrameLayout.LayoutParams(-1, -1));
+        card.addView(clip, new FrameLayout.LayoutParams(-1, -1));
+
+        // Top left: offline badge and the live position.
+        LinearLayout tl = new LinearLayout(this);
+        tl.setOrientation(LinearLayout.VERTICAL);
+        TextView badge = Ui.text(this, "Mapa de Perú · sin conexión", 11, txt);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setPadding(dp(10), dp(6), dp(12), dp(6));
+        badge.setBackground(chip(12));
+        Drawable gps = getDrawable(R.drawable.ic_gps).mutate();
+        gps.setTint(Ui.ACCENT);
+        gps.setBounds(0, 0, dp(14), dp(14));
+        badge.setCompoundDrawables(gps, null, null, null);
+        badge.setCompoundDrawablePadding(dp(6));
+        tl.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+        placeLine = Ui.text(this, "Buscando tu ubicación…", 11, txt);
+        placeLine.setPadding(dp(10), dp(4), dp(12), dp(4));
+        placeLine.setBackground(chip(11));
+        Drawable live = Ui.circle(0xFFFF3B3B);
+        live.setBounds(0, 0, dp(7), dp(7));
+        placeLine.setCompoundDrawables(live, null, null, null);
+        placeLine.setCompoundDrawablePadding(dp(6));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+        plp.topMargin = dp(6);
+        tl.addView(placeLine, plp);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        tlp.setMargins(dp(12), dp(12), 0, 0);
+        card.addView(tl, tlp);
+
+        // Right: zoom, whole Peru, follow me.
+        LinearLayout ctl = new LinearLayout(this);
+        ctl.setOrientation(LinearLayout.VERTICAL);
+        ctl.setBackground(chip(12));
+        ctl.addView(mapButton(R.drawable.ic_add, "Acercar", map::zoomIn));
+        ctl.addView(mapButton(R.drawable.ic_remove, "Alejar", map::zoomOut));
+        ctl.addView(mapButton(R.drawable.ic_compass, "Ver todo Perú", map::showPeru));
+        ctl.addView(mapButton(R.drawable.ic_gps, "Seguir mi posición", map::recenter));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(40), -2, Gravity.TOP | Gravity.END);
+        clp.setMargins(0, dp(12), dp(12), 0);
+        card.addView(ctl, clp);
+
+        // Bottom: open Google Maps for turn-by-turn navigation (needs internet).
+        TextView nav = Ui.text(this, "Navegar con Google Maps", 12, Color.WHITE);
+        nav.setTypeface(Typeface.DEFAULT_BOLD);
+        nav.setPadding(dp(14), dp(8), dp(16), dp(8));
+        GradientDrawable nb = new GradientDrawable();
+        nb.setCornerRadius(dp(14));
+        nb.setColor(Ui.ACCENT);
+        nav.setBackground(nb);
+        Drawable navIc = getDrawable(R.drawable.ic_nav).mutate();
+        navIc.setTint(Color.WHITE);
+        navIc.setBounds(0, 0, dp(16), dp(16));
+        nav.setCompoundDrawables(navIc, null, null, null);
+        nav.setCompoundDrawablePadding(dp(8));
+        Ui.pressable(nav, 0.95f);
+        nav.setOnClickListener(v -> openMaps());
+        FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        nlp.setMargins(0, 0, dp(12), dp(12));
+        card.addView(nav, nlp);
+        return card;
+    }
+
+    private View mapButton(int icon, String name, Runnable action) {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icon);
+        iv.setColorFilter(txt);
+        iv.setContentDescription(name);
+        iv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        Ui.pressable(iv, 0.85f);
+        iv.setOnClickListener(v -> action.run());
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        return iv;
+    }
+
+    // ---------- Right: compact weather and the maintenance card ----------
 
     private View buildRight() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setClipChildren(false);
 
-        LinearLayout hoy = gloss(new LinearLayout(this), 14);
-        hoy.setOrientation(LinearLayout.VERTICAL);
-        hoy.setPadding(dp(10), dp(10), dp(11), dp(10));
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        TextView title = Ui.text(this, "H O Y", 8, sub);
+        // Weather: live animated sky, small.
+        FrameLayout w = glass(new FrameLayout(this), 18);
+        w.setPadding(dp(1), dp(1), dp(1), dp(1));
+        FrameLayout skyClip = new FrameLayout(this);
+        skyClip.setClipToOutline(true);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(17));
+        shape.setColor(0xFF000000);
+        skyClip.setBackground(shape);
+        sky = new WeatherSkyView(this);
+        skyClip.addView(sky, new FrameLayout.LayoutParams(-1, -1));
+        w.addView(skyClip, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout now = new LinearLayout(this);
+        now.setOrientation(LinearLayout.VERTICAL);
+        now.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        weatherTemp = Ui.text(this, "--°", 28, Color.WHITE);
+        weatherTemp.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        weatherTemp.setIncludeFontPadding(false);
+        weatherTemp.setShadowLayer(dp(4), 0, dp(1), 0x66000000);
+        top.addView(weatherTemp);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(10), 0, 0, 0);
+        weatherDesc = left(Ui.text(this, "Cargando el clima…", 11, Color.WHITE));
+        weatherDesc.setTypeface(Typeface.DEFAULT_BOLD);
+        weatherDesc.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+        weatherDesc.setSingleLine(true);
+        weatherDesc.setEllipsize(TextUtils.TruncateAt.END);
+        tx.addView(weatherDesc);
+        weatherCity = left(Ui.text(this, "", 9, 0xE6FFFFFF));
+        weatherCity.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+        tx.addView(weatherCity);
+        top.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        now.addView(top);
+        weatherMore = left(Ui.text(this, "", 10, Color.WHITE));
+        weatherMore.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+        weatherMore.setPadding(0, dp(6), 0, 0);
+        now.addView(weatherMore);
+        w.addView(now, new FrameLayout.LayoutParams(-1, -2));
+        Ui.pressable(w, 0.98f);
+        w.setOnClickListener(v -> fetchWeather(true));
+        col.addView(w, new LinearLayout.LayoutParams(-1, dp(92)));
+
+        // Maintenance: only the five things the driver asked for.
+        LinearLayout m = glass(new LinearLayout(this), 18);
+        m.setOrientation(LinearLayout.VERTICAL);
+        m.setPadding(dp(12), dp(10), dp(12), dp(8));
+        TextView title = left(Ui.text(this, "MANTENIMIENTO", 9, sub));
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        head.addView(title);
-        FrameLayout dot = new FrameLayout(this);
-        View glow = new View(this);
-        GradientDrawable g = new GradientDrawable();
-        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        g.setColors(new int[]{0x99FF7A1A, 0x00FF7A1A});
-        g.setGradientRadius(dp(7));
-        glow.setBackground(g);
-        dot.addView(glow, new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER));
-        View core = new View(this);
-        core.setBackground(Ui.circle(Ui.ACCENT));
-        dot.addView(core, new FrameLayout.LayoutParams(dp(5), dp(5), Gravity.CENTER));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(14), dp(14));
-        dlp.leftMargin = dp(3);
-        head.addView(dot, dlp);
-        hoy.addView(head, new LinearLayout.LayoutParams(-1, -2));
-
-        statKm = tripRow(hoy, "RUTA DE HOY", true);
-        statMoving = tripRow(hoy, "EN MOVIMIENTO", true);
-        statOil = tripRow(hoy, "MANTENIMIENTO EN", false);
-        View oilRow = (View) statOil.getParent();
-        Ui.pressable(oilRow, 0.96f);
-        oilRow.setOnClickListener(v -> startActivity(new Intent(this, OilActivity.class)));
-        View oilLine = new View(this);
-        oilLine.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x00FF7A1A, 0x55FF7A1A, 0xDDFF7A1A}));
-        LinearLayout.LayoutParams oll = new LinearLayout.LayoutParams(-1, dp(1));
-        oll.topMargin = dp(6);
-        hoy.addView(oilLine, oll);
-        statDocs = tripRow(hoy, "SOAT · REV. TÉCNICA", false);
-        statDocsCaption = (TextView) ((LinearLayout) statDocs.getParent()).getChildAt(1);
-        View docsRow = (View) statDocs.getParent();
-        Ui.pressable(docsRow, 0.96f);
-        docsRow.setOnClickListener(v -> startActivity(new Intent(this, DocsActivity.class)));
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(112), -2);
-        hlp.gravity = Gravity.END;
-        col.addView(hoy, hlp);
-
-        // Live map with no frame: its edges fade into the background; a touch opens Google Maps.
-        FrameLayout mapBox = new FrameLayout(this);
-        map = new MapView(this);
-        map.setDark(dark);
-        map.setFaded(sub);
-        map.setAlpha(dark ? 0.6f : 0.55f);
-        mapBox.addView(map, new FrameLayout.LayoutParams(-1, -1));
-        View tap = new View(this);
-        tap.setContentDescription("Abrir mapa");
-        tap.setOnClickListener(v -> openMaps());
-        mapBox.addView(tap, new FrameLayout.LayoutParams(-1, -1));
-        TextView here = Ui.text(this, "Tu ubicación", 9, sub);
-        FrameLayout.LayoutParams hlp2 = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hlp2.setMargins(0, dp(12), dp(14), 0);
-        mapBox.addView(here, hlp2);
+        title.setLetterSpacing(0.14f);
+        m.addView(title);
+        mSoat = maintRow(m, R.drawable.ic_shield, "SOAT", () -> startActivity(new Intent(this, DocsActivity.class)));
+        mSoatBar = (View) ((View) mSoat.getParent()).getTag();
+        mRt = maintRow(m, R.drawable.ic_inspection, "Revisión técnica", () -> startActivity(new Intent(this, DocsActivity.class)));
+        mRtBar = (View) ((View) mRt.getParent()).getTag();
+        mOil = maintRow(m, R.drawable.ic_wrench, "Mantenimiento", () -> startActivity(new Intent(this, OilActivity.class)));
+        mOilBar = (View) ((View) mOil.getParent()).getTag();
+        mKm = maintRow(m, R.drawable.ic_road, "Km recorridos hoy", null);
+        mHours = maintRow(m, R.drawable.ic_clock, "Horas recorridas hoy", null);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        mlp.topMargin = dp(6);
-        col.addView(mapBox, mlp);
+        mlp.topMargin = dp(8);
+        col.addView(m, mlp);
         return col;
     }
 
-    /** One HOY row: value (unit in small grey) above a tiny caption, right-aligned, with a blue fading line. */
-    private TextView tripRow(LinearLayout parent, String caption, boolean divider) {
+    /** One maintenance row: coloured bar, icon, label and value; the bar view is kept in the row's tag. */
+    private TextView maintRow(LinearLayout parent, int icon, String label, Runnable action) {
+        View d = new View(this);
+        d.setBackgroundColor(sep);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, dp(1));
+        dl.topMargin = dp(6);
+        parent.addView(d, dl);
         LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setGravity(Gravity.END);
-        r.setPadding(0, dp(6), 0, divider ? dp(6) : 0);
-        TextView v = Ui.text(this, "", 17, txt);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(6), 0, 0);
+        View bar = new View(this);
+        GradientDrawable bb = new GradientDrawable();
+        bb.setCornerRadius(dp(2));
+        bb.setColor(sub);
+        bar.setBackground(bb);
+        r.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(14)));
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icon);
+        iv.setColorFilter(sub);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(14), dp(14));
+        il.setMargins(dp(7), 0, dp(7), 0);
+        r.addView(iv, il);
+        TextView l = left(Ui.text(this, label, 11, txt));
+        l.setSingleLine(true);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        r.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView v = Ui.text(this, "", 12, txt);
         v.setTypeface(Typeface.DEFAULT_BOLD);
-        v.setIncludeFontPadding(false);
         r.addView(v);
-        TextView c = Ui.text(this, caption, 7, sub);
-        c.setLetterSpacing(0.04f);
-        c.setPadding(0, dp(3), 0, 0);
-        r.addView(c);
-        parent.addView(r);
-        if (divider) {
-            View d = new View(this);
-            d.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0x00FF7A1A, 0x55FF7A1A, 0xDDFF7A1A}));
-            parent.addView(d, new LinearLayout.LayoutParams(-1, dp(1)));
+        r.setTag(bar);
+        if (action != null) {
+            Ui.pressable(r, 0.97f);
+            r.setOnClickListener(x -> action.run());
         }
+        parent.addView(r, new LinearLayout.LayoutParams(-1, 0, 1f));
         return v;
     }
 
-    /** "42,6" big and bold with "km" small and grey beside it. */
+    private void tint(View bar, int color) {
+        ((GradientDrawable) bar.getBackground()).setColor(color);
+    }
+
+    /** "42,6" bold with "km" small and grey beside it. */
     private CharSequence withUnit(String value, String unit) {
         SpannableStringBuilder sb = new SpannableStringBuilder(value);
         if (unit.isEmpty()) return sb;
@@ -601,37 +557,46 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     private void updateStats() {
         float km = Odometer.todayKm(this);
-        statKm.setText(withUnit(String.format(new Locale("es", "EC"), "%.1f", km).replace('.', ','), "km"));
+        mKm.setText(withUnit(String.format(new Locale("es", "PE"), "%.1f", km).replace('.', ','), "km"));
         int min = Odometer.todayMovingMinutes(this);
-        statMoving.setText(min < 60 ? withUnit(String.valueOf(min), "min")
+        mHours.setText(min < 60 ? withUnit(String.valueOf(min), "min")
                 : withUnit(min / 60 + " h " + (min % 60 < 10 ? "0" : "") + min % 60, ""));
         if (!Odometer.isConfigured(this)) {
-            statOil.setText("Configurar");
-            statOil.setTextColor(txt);
+            mOil.setText("Configurar");
+            mOil.setTextColor(txt);
+            tint(mOilBar, sub);
         } else {
             int left = Odometer.remainingKm(this);
-            statOil.setText(left < 0 ? "¡Ya toca!" : withUnit(OilActivity.fmt(left), "km"));
-            statOil.setTextColor(left < 0 ? Ui.ERROR : left <= Odometer.WARN_KM ? Ui.WARN : txt);
+            mOil.setText(left < 0 ? "¡Ya toca!" : withUnit(OilActivity.fmt(left), "km"));
+            int col = left < 0 ? Ui.ERROR : left <= Odometer.WARN_KM ? Ui.WARN : txt;
+            mOil.setTextColor(col);
+            tint(mOilBar, left < 0 ? Ui.ERROR : left <= Odometer.WARN_KM ? Ui.WARN : sub);
         }
         updateDocs();
     }
 
-    /** SOAT / revisión técnica: nearest expiry in the HOY card and the alert pill in the top bar. */
-    private void updateDocs() {
-        int ds = Docs.daysLeft(this, Docs.SOAT), dr = Docs.daysLeft(this, Docs.RT);
-        if (ds == Docs.NONE && dr == Docs.NONE) {
-            statDocs.setText("Configurar");
-            statDocs.setTextColor(txt);
-            statDocsCaption.setText("SOAT · REV. TÉCNICA");
-        } else {
-            boolean soatFirst = dr == Docs.NONE || (ds != Docs.NONE && ds <= dr);
-            String doc = soatFirst ? Docs.SOAT : Docs.RT;
-            int d = soatFirst ? ds : dr;
-            statDocs.setText(d < 0 ? "¡Vencido!" : withUnit(String.valueOf(d), d == 1 ? "día" : "días"));
-            int lv = Docs.level(this, doc);
-            statDocs.setTextColor(lv >= Docs.URGENT ? Ui.ERROR : lv == Docs.SOON ? Ui.ACCENT : txt);
-            statDocsCaption.setText(soatFirst ? "VENCE EL SOAT" : "VENCE REV. TÉCNICA");
+    private void showDoc(TextView v, View bar, String doc) {
+        int d = Docs.daysLeft(this, doc);
+        if (d == Docs.NONE) {
+            v.setText("Configurar");
+            v.setTextColor(txt);
+            tint(bar, sub);
+            return;
         }
+        v.setText(d < 0 ? "¡Vencido!" : withUnit(String.valueOf(d), d == 1 ? "día" : "días"));
+        int lv = Docs.level(this, doc);
+        int col = lv >= Docs.URGENT ? Ui.ERROR : lv == Docs.SOON ? Ui.ACCENT : txt;
+        v.setTextColor(col);
+        tint(bar, lv >= Docs.URGENT ? Ui.ERROR : lv == Docs.SOON ? Ui.ACCENT : 0xFF33C46A);
+    }
+
+    /** SOAT / revisión técnica: their rows, the short line under the speedometer and the top-bar pill. */
+    private void updateDocs() {
+        showDoc(mSoat, mSoatBar, Docs.SOAT);
+        showDoc(mRt, mRtBar, Docs.RT);
+        int ds = Docs.daysLeft(this, Docs.SOAT);
+        soatShort.setText(ds == Docs.NONE ? "" : ds < 0 ? "SOAT vencido" : "SOAT " + ds + (ds == 1 ? " día" : " días"));
+        soatShort.setTextColor(Docs.level(this, Docs.SOAT) >= Docs.URGENT ? Ui.ERROR : Ui.ACCENT);
         String alert = Docs.alertText(this);
         if (alert == null) {
             docAlert.setVisibility(View.GONE);
@@ -651,61 +616,56 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         }
     }
 
-    // ---------- Bottom left: music card (mini player) ----------
+    // ---------- Music bar ----------
 
-    private View buildMusicCard() {
-        LinearLayout c = gloss(new LinearLayout(this), 16);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(13), dp(13), dp(13), dp(8));
+    private View buildMusicBar() {
+        LinearLayout c = glass(new LinearLayout(this), 16);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(10), 0, dp(12), 0);
+        c.addView(control(R.drawable.ic_prev, false, () -> nowPlaying.skip(false)), new LinearLayout.LayoutParams(dp(38), dp(38)));
+        playBtn = control(R.drawable.ic_play, true, () -> nowPlaying.playPause());
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        plp.setMargins(dp(6), 0, dp(6), 0);
+        c.addView(playBtn, plp);
+        c.addView(control(R.drawable.ic_next, false, () -> nowPlaying.skip(true)), new LinearLayout.LayoutParams(dp(38), dp(38)));
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout song = new LinearLayout(this);
+        song.setGravity(Gravity.CENTER_VERTICAL);
         sourceIcon = new ImageView(this);
         sourceIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        sourceIcon.setPadding(dp(6), dp(6), dp(6), dp(6));
+        sourceIcon.setPadding(dp(5), dp(5), dp(5), dp(5));
         GradientDrawable art = new GradientDrawable();
         art.setCornerRadius(dp(8));
-        art.setColor(dark ? 0x1FFFFFFF : 0x12000000);
+        art.setColor(dark ? 0x1FFFFFFF : 0x14000000);
         sourceIcon.setBackground(art);
-        top.addView(sourceIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        slp.leftMargin = dp(12);
+        song.addView(sourceIcon, slp);
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(dp(12), 0, 0, 0);
-        songTitle = left(Ui.text(this, "", 15, txt));
+        texts.setPadding(dp(10), 0, dp(10), 0);
+        songTitle = left(Ui.text(this, "", 13, txt));
         songTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        songTitle.setSingleLine(true);
+        songTitle.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(songTitle);
-        songArtist = left(Ui.text(this, "", 11, sub));
-        songArtist.setPadding(0, dp(3), 0, 0);
+        songArtist = left(Ui.text(this, "", 10, sub));
+        songArtist.setSingleLine(true);
+        songArtist.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(songArtist);
-        top.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
-        Ui.pressable(top, 0.98f);
-        top.setOnClickListener(v -> openMusic());
-        c.addView(top);
+        song.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+        Ui.pressable(song, 0.98f);
+        song.setOnClickListener(v -> openMusic());
+        c.addView(song, new LinearLayout.LayoutParams(0, -1, 1f));
 
         progress = new LevelBar(this);
         progress.setTrack(sep);
-        LinearLayout.LayoutParams prl = new LinearLayout.LayoutParams(-1, dp(3));
-        prl.setMargins(0, dp(12), 0, dp(4));
+        LinearLayout.LayoutParams prl = new LinearLayout.LayoutParams(0, dp(4), 1f);
+        prl.rightMargin = dp(12);
         c.addView(progress, prl);
-
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.addView(control(R.drawable.ic_prev, false, () -> nowPlaying.skip(false)), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        playBtn = control(R.drawable.ic_play, true, () -> nowPlaying.playPause());
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        plp.setMargins(dp(10), 0, dp(10), 0);
-        controls.addView(playBtn, plp);
-        controls.addView(control(R.drawable.ic_next, false, () -> nowPlaying.skip(true)), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        controls.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        View div = new View(this);
-        div.setBackgroundColor(sep);
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(1), dp(28));
-        vlp.rightMargin = dp(10);
-        controls.addView(div, vlp);
         musicApps = new LinearLayout(this);
         musicApps.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        controls.addView(musicApps, new LinearLayout.LayoutParams(-2, dp(40)));
-        c.addView(controls);
+        c.addView(musicApps, new LinearLayout.LayoutParams(-2, dp(40)));
         fillMusicApps();
         return c;
     }
@@ -715,7 +675,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         b.setImageResource(icon);
         b.setColorFilter(round ? Color.WHITE : txt);
         b.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int pad = dp(round ? 10 : 10);
+        int pad = dp(9);
         b.setPadding(pad, pad, pad, pad);
         if (round) {
             b.setBackground(Ui.circle(Ui.ACCENT));
@@ -746,21 +706,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         weatherTemp.setText(w.temp + "°");
         weatherDesc.setText(w.description());
         weatherCity.setText(w.city.isEmpty() ? "Clima ahora" : w.city + " · ahora");
-        weatherMinMax.setText("↑" + w.max + "° ↓" + w.min + "°");
-        weatherHumidity.setText("💧" + w.humidity + "%");
-        weatherWind.setText(w.wind + " km/h");
-        weatherFeels.setText(w.feelsLike + "°");
-        weatherRain.setText(w.rainChance < 0 ? "—" : w.rainChance + "%");
-        weatherRain.setTextColor(w.rainChance >= 50 ? 0xFF3FA2FF : txt);
-        if (w.uv < 0) {
-            weatherUv.setText("—");
-            weatherUv.setTextColor(txt);
-        } else {
-            String lvl = w.uv <= 2 ? "bajo" : w.uv <= 5 ? "moderado" : w.uv <= 7 ? "alto" : w.uv <= 10 ? "muy alto" : "extremo";
-            weatherUv.setText(w.uv + " · " + lvl);
-            weatherUv.setTextColor(w.uv <= 2 ? 0xFF2BB673 : w.uv <= 5 ? 0xFFE0B000 : w.uv <= 7 ? Ui.ACCENT : 0xFFE53935);
-        }
-        weatherTip.setText(w.tip());
+        weatherMore.setText("↑" + w.max + "° ↓" + w.min + "°   💧" + w.humidity + "%   " + w.wind + " km/h");
     }
 
     private void fetchWeather(boolean force) {
@@ -969,11 +915,16 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         lastGpsAt = SystemClock.elapsedRealtime();
         gauge.setSpeed(kmh);
         map.setSpeed(kmh);
+        gpsLine.setText("GPS en vivo");
     }
 
     private final Runnable gpsWatch = new Runnable() {
         public void run() {
-            if (SystemClock.elapsedRealtime() - lastGpsAt > GPS_STALE_MS) gauge.setNoFix(gpsProblem());
+            if (SystemClock.elapsedRealtime() - lastGpsAt > GPS_STALE_MS) {
+                String why = gpsProblem();
+                gauge.setNoFix(why);
+                gpsLine.setText("GPS: " + why);
+            }
             handler.postDelayed(this, 2000);
         }
     };
@@ -1031,7 +982,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     private View buildDock() {
         LinearLayout dock = new LinearLayout(this);
         dock.setGravity(Gravity.CENTER_VERTICAL);
-        gloss(dock, 16);
+        glass(dock, 16);
         dock.addView(dockIcon(R.drawable.ic_compass, "Mapa", this::openMaps), weight());
         dock.addView(dockIcon(R.drawable.ic_bluetooth, "Bluetooth", this::openBluetooth), weight());
         dock.addView(dockIcon(R.drawable.ic_wifi, "WiFi", this::openWifi), weight());
@@ -1169,7 +1120,6 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         }
         handler.post(periodic);
         startLocation();
-        map.onResume();
         nowPlaying.addListener(this);
         onNowPlayingChanged();
         handler.post(progressTick);
@@ -1184,7 +1134,6 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         handler.removeCallbacks(periodic);
         stopLocation();
         handler.removeCallbacks(progressTick);
-        map.onPause();
         nowPlaying.removeListener(this);
     }
 
