@@ -57,7 +57,8 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     private TextView greeting, weatherTemp, weatherDesc, weatherCity, weatherMore, docAlert, placeLine, gpsLine;
     private WeatherSkyView sky;
-    private TextView mSoat, mRt, mOil, mKm, mHours;
+    private TextView mSoat, mRt, mOil, mSoatSub, mRtSub, mOilSub, ownerLine;
+    private PlateView plateView;
     private View mSoatBar, mRtBar, mOilBar;
     private ImageView car, carLights;
     private boolean hasLightsImage;
@@ -113,14 +114,14 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         main.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(36)));
         LinearLayout middle = new LinearLayout(this);
         middle.addView(buildMapCard(), new LinearLayout.LayoutParams(0, -1, 1f));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(196), -1);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(178), -1);
         rlp.leftMargin = dp(8);
         middle.addView(buildRight(), rlp);
         main.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, dp(56));
         mlp.topMargin = dp(8);
         main.addView(buildMusicBar(), mlp);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(48));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(56));
         dlp.topMargin = dp(8);
         main.addView(buildDock(), dlp);
         LinearLayout.LayoutParams mainLp = new LinearLayout.LayoutParams(0, -1, 1f);
@@ -167,7 +168,11 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         GradientDrawable shine = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{sheen, 0x00FFFFFF, 0x00FFFFFF});
         shine.setCornerRadius(dp(radius));
-        return new LayerDrawable(new Drawable[]{base, shine});
+        // Gloss: a bright band on the upper half, like light on lacquered glass.
+        GradientDrawable gloss = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{dark ? 0x1FFFFFFF : 0x99FFFFFF, 0x00FFFFFF, 0x00FFFFFF});
+        gloss.setCornerRadius(dp(radius));
+        return new LayerDrawable(new Drawable[]{base, gloss, shine});
     }
 
     private <T extends View> T glass(T v, int radius) {
@@ -186,18 +191,19 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     // ---------- Left column: sport speedometer and the Sorento from above ----------
 
     private View buildLeft() {
-        LinearLayout col = glass(new LinearLayout(this), 22);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(8), dp(8), dp(8), dp(6));
+        FrameLayout col = glass(new FrameLayout(this), 22);
+        col.setPadding(dp(8), dp(8), dp(8), dp(4));
+
+        View carView = buildCar();
+        col.addView(carView, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         gauge = new SportGaugeView(this);
         gauge.setOnClickListener(v -> fixGps());
-        col.addView(gauge, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(gauge, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         LinearLayout info = new LinearLayout(this);
         info.setGravity(Gravity.CENTER_VERTICAL);
-        info.setPadding(dp(6), dp(4), dp(6), dp(2));
+        info.setPadding(dp(6), dp(2), dp(6), dp(2));
         View dot = new View(this);
         dot.setBackground(Ui.circle(0xFF33D17A));
         info.addView(dot, new LinearLayout.LayoutParams(dp(7), dp(7)));
@@ -208,13 +214,51 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         soatShort = Ui.text(this, "", 10, Ui.ACCENT);
         soatShort.setTypeface(Typeface.DEFAULT_BOLD);
         info.addView(soatShort);
-        col.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(info, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
-        col.addView(buildCar(), new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView model = Ui.text(this, spaced(Profile.MODEL), 10, sub);
+        TextView model = Ui.text(this, spaced(Profile.MODEL), 9, sub);
         model.setLetterSpacing(0.3f);
-        col.addView(model, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(model, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        // Size the car to the room left under the speedometer; its headlight beams may reach over it.
+        col.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
+            if (r - l == or - ol && bt - t == ob - ot) return;
+            col.post(() -> placeLeft(col, gauge, info, model, carView));
+        });
         return col;
+    }
+
+    /** Top view picture: 400 × 1220, the body starts 29.5 % down (above it are the headlight beams). */
+    private static final float CAR_RATIO = 1220f / 400f, CAR_BODY_TOP = 360f / 1220f;
+
+    private void placeLeft(FrameLayout col, View gauge, View info, View model, View carView) {
+        int w = col.getWidth() - col.getPaddingLeft() - col.getPaddingRight();
+        int h = col.getHeight() - col.getPaddingTop() - col.getPaddingBottom();
+        if (w <= 0 || h <= 0) return;
+        int gh = gauge.getHeight();
+        FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) info.getLayoutParams();
+        ilp.topMargin = gh;
+        info.setLayoutParams(ilp);
+        int bodyTop = gh + info.getHeight() + dp(4);
+        int avail = h - bodyTop - model.getHeight() - dp(4);
+        boolean topView = car.getDrawable() != null && car.getDrawable().getIntrinsicHeight() > car.getDrawable().getIntrinsicWidth() * 2;
+        FrameLayout.LayoutParams clp = (FrameLayout.LayoutParams) carView.getLayoutParams();
+        if (topView) {
+            int ch = Math.round(avail / (1f - CAR_BODY_TOP));
+            int cw = Math.round(ch / CAR_RATIO);
+            if (cw > w * 0.86f) {
+                cw = Math.round(w * 0.86f);
+                ch = Math.round(cw * CAR_RATIO);
+            }
+            clp.width = cw;
+            clp.height = ch;
+            clp.topMargin = bodyTop + avail - ch;
+        } else {
+            clp.width = w;
+            clp.height = avail;
+            clp.topMargin = bodyTop;
+        }
+        carView.setLayoutParams(clp);
     }
 
     private View buildCar() {
@@ -270,6 +314,15 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     // ---------- Top bar: time and date, alerts, greeting, Wi-Fi / Bluetooth, theme ----------
 
     private View buildTopBar() {
+        FrameLayout frame = new FrameLayout(this);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.kia_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setColorFilter(txt, PorterDuff.Mode.SRC_IN);
+        logo.setContentDescription("KIA");
+        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(76), dp(20), Gravity.CENTER);
+        llp.bottomMargin = dp(4);
+        frame.addView(logo, llp);
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(4), 0, dp(2), dp(4));
@@ -319,7 +372,8 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         themePill.setOnClickListener(v -> cycleTheme());
         bar.addView(themePill);
         updateThemePill();
-        return bar;
+        frame.addView(bar, new FrameLayout.LayoutParams(-1, -1));
+        return frame;
     }
 
     private ImageView barIcon(int icon, String name, Runnable action) {
@@ -336,7 +390,12 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     private void updateGreeting() {
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         String g = h < 5 ? "Buenas noches" : h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
-        greeting.setText(g + ", " + Profile.name(this));
+        SpannableStringBuilder sb = new SpannableStringBuilder(g + ", ");
+        int st = sb.length();
+        sb.append(Profile.name(this));
+        sb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new ForegroundColorSpan(txt), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        greeting.setText(sb);
     }
 
     // ---------- Centre: offline Peru map, live GPS ----------
@@ -396,12 +455,12 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         card.addView(ctl, clp);
 
         // Bottom: open Google Maps for turn-by-turn navigation (needs internet).
-        TextView nav = Ui.text(this, "Navegar con Google Maps", 12, Color.WHITE);
+        TextView nav = Ui.text(this, "Navegar", 13, Color.WHITE);
         nav.setTypeface(Typeface.DEFAULT_BOLD);
         nav.setPadding(dp(14), dp(8), dp(16), dp(8));
         GradientDrawable nb = new GradientDrawable();
         nb.setCornerRadius(dp(14));
-        nb.setColor(Ui.ACCENT);
+        nb.setColor(0xFF2BB7F2);
         nav.setBackground(nb);
         Drawable navIc = getDrawable(R.drawable.ic_nav).mutate();
         navIc.setTint(Color.WHITE);
@@ -409,7 +468,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         nav.setCompoundDrawables(navIc, null, null, null);
         nav.setCompoundDrawablePadding(dp(8));
         Ui.pressable(nav, 0.95f);
-        nav.setOnClickListener(v -> openMaps());
+        nav.setOnClickListener(v -> openNavigation());
         FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         nlp.setMargins(0, 0, dp(12), dp(12));
         card.addView(nav, nlp);
@@ -477,9 +536,9 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         w.addView(now, new FrameLayout.LayoutParams(-1, -2));
         Ui.pressable(w, 0.98f);
         w.setOnClickListener(v -> fetchWeather(true));
-        col.addView(w, new LinearLayout.LayoutParams(-1, dp(92)));
+        col.addView(w, new LinearLayout.LayoutParams(-1, dp(84)));
 
-        // Maintenance: only the five things the driver asked for.
+        // Maintenance: SOAT, revisión técnica and mantenimiento only.
         LinearLayout m = glass(new LinearLayout(this), 18);
         m.setOrientation(LinearLayout.VERTICAL);
         m.setPadding(dp(12), dp(10), dp(12), dp(8));
@@ -489,15 +548,43 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         m.addView(title);
         mSoat = maintRow(m, R.drawable.ic_shield, "SOAT", () -> startActivity(new Intent(this, DocsActivity.class)));
         mSoatBar = (View) ((View) mSoat.getParent()).getTag();
+        mSoatSub = (TextView) ((View) mSoat.getParent()).getTag(R.id.sub_line);
         mRt = maintRow(m, R.drawable.ic_inspection, "Revisión técnica", () -> startActivity(new Intent(this, DocsActivity.class)));
         mRtBar = (View) ((View) mRt.getParent()).getTag();
+        mRtSub = (TextView) ((View) mRt.getParent()).getTag(R.id.sub_line);
         mOil = maintRow(m, R.drawable.ic_wrench, "Mantenimiento", () -> startActivity(new Intent(this, OilActivity.class)));
         mOilBar = (View) ((View) mOil.getParent()).getTag();
-        mKm = maintRow(m, R.drawable.ic_road, "Km recorridos hoy", null);
-        mHours = maintRow(m, R.drawable.ic_clock, "Horas recorridas hoy", null);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        mOilSub = (TextView) ((View) mOil.getParent()).getTag(R.id.sub_line);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
         mlp.topMargin = dp(8);
         col.addView(m, mlp);
+
+        // My vehicle: the plate, Peruvian style; touch opens the papers (plate is editable there).
+        LinearLayout v = glass(new LinearLayout(this), 18);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setGravity(Gravity.CENTER_HORIZONTAL);
+        v.setPadding(dp(12), dp(10), dp(12), dp(8));
+        TextView vt = left(Ui.text(this, "MI VEHÍCULO", 9, sub));
+        vt.setTypeface(Typeface.DEFAULT_BOLD);
+        vt.setLetterSpacing(0.14f);
+        v.addView(vt, new LinearLayout.LayoutParams(-1, -2));
+        v.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        plateView = new PlateView(this);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
+        plp.setMargins(dp(2), dp(4), dp(2), dp(4));
+        v.addView(plateView, plp);
+        TextView car = Ui.text(this, "Kia Sorento", 12, txt);
+        car.setTypeface(Typeface.DEFAULT_BOLD);
+        car.setPadding(0, dp(6), 0, 0);
+        v.addView(car);
+        ownerLine = Ui.text(this, "", 10, sub);
+        v.addView(ownerLine);
+        v.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        Ui.pressable(v, 0.98f);
+        v.setOnClickListener(x -> startActivity(new Intent(this, DocsActivity.class)));
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        vlp.topMargin = dp(8);
+        col.addView(v, vlp);
         return col;
     }
 
@@ -516,17 +603,25 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         bb.setCornerRadius(dp(2));
         bb.setColor(sub);
         bar.setBackground(bb);
-        r.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(14)));
+        r.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(24)));
         ImageView iv = new ImageView(this);
         iv.setImageResource(icon);
         iv.setColorFilter(sub);
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(14), dp(14));
         il.setMargins(dp(7), 0, dp(7), 0);
         r.addView(iv, il);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
         TextView l = left(Ui.text(this, label, 11, txt));
         l.setSingleLine(true);
         l.setEllipsize(TextUtils.TruncateAt.END);
-        r.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
+        l.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        texts.addView(l);
+        TextView sl = left(Ui.text(this, "", 8, sub));
+        sl.setSingleLine(true);
+        texts.addView(sl);
+        r.setTag(R.id.sub_line, sl);
+        r.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView v = Ui.text(this, "", 12, txt);
         v.setTypeface(Typeface.DEFAULT_BOLD);
         r.addView(v);
@@ -535,7 +630,7 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
             Ui.pressable(r, 0.97f);
             r.setOnClickListener(x -> action.run());
         }
-        parent.addView(r, new LinearLayout.LayoutParams(-1, 0, 1f));
+        parent.addView(r, new LinearLayout.LayoutParams(-1, -2));
         return v;
     }
 
@@ -556,11 +651,9 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     }
 
     private void updateStats() {
-        float km = Odometer.todayKm(this);
-        mKm.setText(withUnit(String.format(new Locale("es", "PE"), "%.1f", km).replace('.', ','), "km"));
-        int min = Odometer.todayMovingMinutes(this);
-        mHours.setText(min < 60 ? withUnit(String.valueOf(min), "min")
-                : withUnit(min / 60 + " h " + (min % 60 < 10 ? "0" : "") + min % 60, ""));
+        plateView.setPlate(Docs.plate(this));
+        ownerLine.setText(Profile.name(this));
+        mOilSub.setText("Cambio de aceite");
         if (!Odometer.isConfigured(this)) {
             mOil.setText("Configurar");
             mOil.setTextColor(txt);
@@ -575,7 +668,9 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
         updateDocs();
     }
 
-    private void showDoc(TextView v, View bar, String doc) {
+    private void showDoc(TextView v, View bar, TextView subLine, String doc) {
+        long exp = Docs.expiry(this, doc);
+        subLine.setText(exp == 0 ? "Toca para poner la fecha" : "Vence " + Docs.shortDate(exp));
         int d = Docs.daysLeft(this, doc);
         if (d == Docs.NONE) {
             v.setText("Configurar");
@@ -592,8 +687,8 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
 
     /** SOAT / revisión técnica: their rows, the short line under the speedometer and the top-bar pill. */
     private void updateDocs() {
-        showDoc(mSoat, mSoatBar, Docs.SOAT);
-        showDoc(mRt, mRtBar, Docs.RT);
+        showDoc(mSoat, mSoatBar, mSoatSub, Docs.SOAT);
+        showDoc(mRt, mRtBar, mRtSub, Docs.RT);
         int ds = Docs.daysLeft(this, Docs.SOAT);
         soatShort.setText(ds == Docs.NONE ? "" : ds < 0 ? "SOAT vencido" : "SOAT " + ds + (ds == 1 ? " día" : " días"));
         soatShort.setTextColor(Docs.level(this, Docs.SOAT) >= Docs.URGENT ? Ui.ERROR : Ui.ACCENT);
@@ -1053,6 +1148,16 @@ public class MainActivity extends Activity implements NowPlaying.Listener {
     private void openSettings() {
         if (Profile.isNwd(this)) Ui.launch(this, SETTINGS);
         else safeStart(new Intent(android.provider.Settings.ACTION_SETTINGS));
+    }
+
+    /** Turn-by-turn: Organic Maps (works offline with Peru downloaded), else Waze, else Google Maps. */
+    private void openNavigation() {
+        for (String pkg : new String[]{"app.organicmaps", "app.organicmaps.web", "com.waze"}) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null && safeStart(i)) return;
+        }
+        toast("Instala Organic Maps y descarga el mapa de Perú para navegar sin internet");
+        openMaps();
     }
 
     private void openMaps() {

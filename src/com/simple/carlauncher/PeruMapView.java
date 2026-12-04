@@ -67,7 +67,7 @@ public class PeruMapView extends View {
     private final float d;
     private boolean dark = true;
     private final Paint bg = new Paint(), region = new Paint(Paint.ANTI_ALIAS_FLAG), border = new Paint(Paint.ANTI_ALIAS_FLAG),
-            roadCase = new Paint(Paint.ANTI_ALIAS_FLAG), road = new Paint(Paint.ANTI_ALIAS_FLAG),
+            roadCase = new Paint(Paint.ANTI_ALIAS_FLAG), road2Case = new Paint(Paint.ANTI_ALIAS_FLAG), road = new Paint(Paint.ANTI_ALIAS_FLAG),
             road2 = new Paint(Paint.ANTI_ALIAS_FLAG), route = new Paint(Paint.ANTI_ALIAS_FLAG),
             routeGlow = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG),
             text = new Paint(Paint.ANTI_ALIAS_FLAG), halo = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -93,12 +93,13 @@ public class PeruMapView extends View {
         region.setStyle(Paint.Style.FILL);
         border.setStyle(Paint.Style.STROKE);
         border.setStrokeWidth(1.2f * d);
-        for (Paint p : new Paint[]{roadCase, road, road2, route, routeGlow, grid}) {
+        for (Paint p : new Paint[]{roadCase, road2Case, road, road2, route, routeGlow, grid}) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
         }
         roadCase.setStrokeWidth(7 * d);
+        road2Case.setStrokeWidth(4.6f * d);
         road.setStrokeWidth(4.5f * d);
         road2.setStrokeWidth(2.6f * d);
         route.setStrokeWidth(6 * d);
@@ -135,29 +136,35 @@ public class PeruMapView extends View {
     void setDark(boolean dark) {
         this.dark = dark;
         fade = null;
+        // Waze-like colours: navy at night, warm light grey by day; main roads in yellow.
         if (dark) {
-            bg.setColor(0xFF15181D);
-            region.setColor(0xFF1D2127);
-            border.setColor(0xFF353B45);
-            roadCase.setColor(0xFF0E1014);
-            road.setColor(0xFF59616E);
-            road2.setColor(0xFF3C424C);
+            bg.setColor(0xFF0F1A28);
+            region.setColor(0xFF1D2A3B);
+            border.setColor(0xFF2E4258);
+            roadCase.setColor(0xFF13202F);
+            road.setColor(0xFFE0A93E);
+            road2.setColor(0xFF4A6280);
+            road2Case.setColor(0xFF13202F);
             grid.setColor(0x0FFFFFFF);
-            text.setColor(0xFFA7B0BE);
-            halo.setColor(0xFF15181D);
-            dot.setColor(0xFFA7B0BE);
+            text.setColor(0xFFC3D0E0);
+            halo.setColor(0xFF1D2A3B);
+            dot.setColor(0xFFC3D0E0);
         } else {
-            bg.setColor(0xFFDCE6F0);
-            region.setColor(0xFFF1F3F6);
-            border.setColor(0xFFC3CAD4);
-            roadCase.setColor(0xFFC7CDD6);
-            road.setColor(0xFFFFFFFF);
+            bg.setColor(0xFFA9D3F5);
+            region.setColor(0xFFF3F0EA);
+            border.setColor(0xFFD3CCC0);
+            roadCase.setColor(0xFFE3B440);
+            road.setColor(0xFFFFD25E);
             road2.setColor(0xFFFFFFFF);
-            grid.setColor(0x14000000);
+            road2Case.setColor(0xFFCFC8BC);
+            grid.setColor(0x10000000);
             text.setColor(0xFF4F5866);
-            halo.setColor(0xFFF1F3F6);
+            halo.setColor(0xFFF3F0EA);
             dot.setColor(0xFF6B7482);
         }
+        route.setColor(0xFF33CCFF);
+        routeGlow.setColor(0x4D33CCFF);
+        arrowEdge.setColor(0xFF1AA7E8);
         invalidate();
     }
 
@@ -395,7 +402,7 @@ public class PeruMapView extends View {
             for (Line l : roads) {
                 if (l.kind != 2) continue;
                 buildPath(l);
-                c.drawPath(path, roadCase);
+                c.drawPath(path, road2Case);
                 c.drawPath(path, road2);
             }
             for (Line l : roads) {

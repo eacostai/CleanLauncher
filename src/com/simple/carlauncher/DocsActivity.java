@@ -314,8 +314,7 @@ public class DocsActivity extends Activity {
     // ---------- Display ----------
 
     private void refresh() {
-        String p = Docs.field(this, "plate");
-        plate.setText(p.isEmpty() ? "PLACA" : p);
+        plate.setText(Docs.plate(this));
         show(soat);
         show(rt);
         int warn = Docs.warnDays(this);

@@ -81,6 +81,14 @@ final class Docs {
         return prefs(c).getString(key, "");
     }
 
+    /** The car's plate: what the driver typed, or the owner's plate by default. */
+    static String plate(Context c) {
+        String p = field(c, "plate");
+        return p.isEmpty() ? DEFAULT_PLATE : p;
+    }
+
+    static final String DEFAULT_PLATE = "C4O-211";
+
     static void setField(Context c, String key, String value) {
         prefs(c).edit().putString(key, value == null ? "" : value.trim()).apply();
     }
