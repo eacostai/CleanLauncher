@@ -133,9 +133,42 @@ public class PeruMapView extends View {
         listener = l;
     }
 
+    private boolean bare;
+    private Paint edgeMask;
+    private int maskW, maskH;
+    private String meLabel = "Tu ubicación";
+
+    /**
+     * Mini map without a frame (home screen, v10): no background, thin grey streets and roads,
+     * the day's route in orange and the edges fading into the screen behind it.
+     */
+    void setBare(boolean bare) {
+        this.bare = bare;
+        setDark(dark);
+    }
+
     void setDark(boolean dark) {
         this.dark = dark;
         fade = null;
+        if (bare) {
+            int line = dark ? 0x2EFFFFFF : 0x2E1E283C, line2 = dark ? 0x52FFFFFF : 0x521E283C;
+            bg.setColor(0x00000000);
+            region.setColor(0x00000000);
+            border.setColor(line);
+            roadCase.setColor(0x00000000);
+            road2Case.setColor(0x00000000);
+            road.setColor(line2);
+            road2.setColor(line);
+            grid.setColor(dark ? 0x14FFFFFF : 0x141E283C);
+            text.setColor(dark ? 0xFFF0F2F5 : 0xFF16191E);
+            halo.setColor(0x00000000);
+            dot.setColor(dark ? 0x99FFFFFF : 0x99000000);
+            route.setColor(0xD9FF7A1A);
+            routeGlow.setColor(0x00000000);
+            arrowEdge.setColor(0xFFFF7A1A);
+            invalidate();
+            return;
+        }
         // Waze-like colours: navy at night, warm light grey by day; main roads in yellow.
         if (dark) {
             bg.setColor(0xFF0F1A28);
@@ -293,6 +326,7 @@ public class PeruMapView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (bare) return super.onTouchEvent(e); // mini map: a plain tap
         pinch.onTouchEvent(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -364,9 +398,11 @@ public class PeruMapView extends View {
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        c.drawRect(0, 0, w, h, bg);
-        ax = w / 2f;
-        ay = h * 0.70f;
+        int layer = -1;
+        if (bare) layer = c.saveLayer(0, 0, w, h, null);
+        else c.drawRect(0, 0, w, h, bg);
+        ax = bare ? w * 0.3f : w / 2f;
+        ay = bare ? h * 0.66f : h * 0.70f;
         cLon = centerLon;
         cLat = centerLat;
         cosLat = Math.cos(Math.toRadians(cLat));
@@ -429,7 +465,7 @@ public class PeruMapView extends View {
         }
 
         // Town names stay upright.
-        if (loaded) {
+        if (loaded && !bare) {
             float minPop = scale > 8 ? 0 : scale > 2 ? 20000 : scale > 0.5f ? 100000 : 400000;
             text.setTextSize(11 * d);
             halo.setTextSize(11 * d);
@@ -443,8 +479,23 @@ public class PeruMapView extends View {
             }
         }
 
+        if (bare) {
+            // Mini map: an orange dot with a soft halo and "Tu ubicación" beside it.
+            project(carLon, carLat, pt);
+            float x = pt[0], y = pt[1];
+            pulse.setColor(0x38FF7A1A);
+            c.drawCircle(x, y, 11 * d, pulse);
+            pulse.setColor(0xFFFFFFFF);
+            c.drawCircle(x, y, 7 * d, pulse);
+            pulse.setColor(hasFix ? 0xFFFF7A1A : 0xFF9AA0A8);
+            c.drawCircle(x, y, 5 * d, pulse);
+            text.setTextSize(11 * d);
+            text.setTextAlign(Paint.Align.LEFT);
+            c.drawText(hasFix ? meLabel : "Buscando GPS…", x + 16 * d, y + 4 * d, text);
+            text.setTextAlign(Paint.Align.CENTER);
+        }
         // The car: arrow at its position (pointing up = direction of travel).
-        if (hasFix) {
+        if (hasFix && !bare) {
             project(carLon, carLat, pt);
             float x = pt[0], y = pt[1];
             if (x > -20 && x < w + 20 && y > -20 && y < h + 20) {
@@ -470,6 +521,26 @@ public class PeruMapView extends View {
             fade = new Paint();
             fade.setShader(new android.graphics.LinearGradient(0, 0, 0, h * 0.3f,
                     bg.getColor(), bg.getColor() & 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP));
+        }
+        if (bare) {
+            // Edges fade out: an oval mask, solid in the middle.
+            if (edgeMask == null || maskW != w || maskH != h) {
+                maskW = w;
+                maskH = h;
+                edgeMask = new Paint(Paint.ANTI_ALIAS_FLAG);
+                edgeMask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+                android.graphics.RadialGradient rg = new android.graphics.RadialGradient(0, 0, 1,
+                        new int[]{0xFF000000, 0xFF000000, 0x00000000}, new float[]{0f, 0.6f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP);
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.setScale(w * 0.62f, h * 0.75f);
+                m.postTranslate(w * 0.52f, h * 0.55f);
+                rg.setLocalMatrix(m);
+                edgeMask.setShader(rg);
+            }
+            c.drawRect(0, 0, w, h, edgeMask);
+            c.restoreToCount(layer);
+            return;
         }
         c.drawRect(0, 0, w, h * 0.3f, fade);
     }
