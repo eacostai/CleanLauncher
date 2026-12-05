@@ -64,7 +64,7 @@ public class OilActivity extends Activity {
         card.setGravity(Gravity.CENTER);
         card.setPadding(dp(28), dp(20), dp(28), dp(20));
         statusBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                Ui.pick(this, new int[]{0x993FA9FF, 0x667B4DFF}, new int[]{0xFF1E1E28, 0xFF121218}));
+                Ui.pick(this, new int[]{0x99FF9A3C, 0x66E0461E}, new int[]{Ui.ACCENT_DEEP, Ui.PANEL}));
         statusBg.setCornerRadius(dp(18));
         card.setBackground(statusBg);
 
@@ -103,14 +103,14 @@ public class OilActivity extends Activity {
             Toast.makeText(this, "¡Listo! Registrado el cambio de aceite", Toast.LENGTH_SHORT).show();
             refresh();
         }));
-        card.addView(action("Ajustar kilometraje del tablero", 0x334F7BFF,
+        card.addView(action("Ajustar kilometraje del tablero", 0x33FF7A1A,
                 () -> askKm("Kilometraje actual del tablero", Odometer.currentKm(this), km -> {
                     boolean first = !Odometer.isConfigured(this);
                     Odometer.setCurrentKm(this, km);
                     if (first) Odometer.setLastChangeKm(this, km);
                     refresh();
                 })));
-        card.addView(action("Último cambio fue a los… km", 0x334F7BFF,
+        card.addView(action("Último cambio fue a los… km", 0x33FF7A1A,
                 () -> askKm("Kilometraje del último cambio", Odometer.lastChangeKm(this), km -> {
                     Odometer.setLastChangeKm(this, km);
                     refresh();
@@ -197,12 +197,12 @@ public class OilActivity extends Activity {
             bar.setProgress(Math.max(0, Math.min(1000, (interval - rem) * 1000 / Math.max(1, interval))));
             statusBg.setColors(rem < 0 ? new int[]{0xCCE53935, 0x99B71C1C}
                     : rem <= Odometer.WARN_KM ? new int[]{0xCCFF9800, 0x99E65100}
-                    : Ui.pick(this, new int[]{0x993FA9FF, 0x667B4DFF}, new int[]{0xFF1E1E28, 0xFF121218}));
+                    : Ui.pick(this, new int[]{0x99FF9A3C, 0x66E0461E}, new int[]{Ui.ACCENT_DEEP, Ui.PANEL}));
         }
         for (int i = 0; i < INTERVALS.length; i++) {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(12));
-            bg.setColor(INTERVALS[i] == Odometer.intervalKm(this) ? 0xFF4F7BFF : 0x1FFFFFFF);
+            bg.setColor(INTERVALS[i] == Odometer.intervalKm(this) ? Ui.ACCENT : 0x1FFFFFFF);
             intervalChips[i].setBackground(bg);
         }
     }

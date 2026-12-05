@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.simple.carlauncher"
-    android:versionCode="6"
-    android:versionName="6.0">
+    android:versionCode="11"
+    android:versionName="10.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:label="Inicio"
-        android:icon="@drawable/ic_apps"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@style/LauncherTheme">
 
         <activity
@@ -53,6 +56,15 @@
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:configChanges="orientation|screenSize|keyboardHidden|locale" />
 
+        <activity
+            android:name=".SplashActivity"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.simple.carlauncher.splash"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
         <service android:name=".VolumeOverlay" />
 
         <service android:name=".GreeterService" />
@@ -79,6 +91,19 @@
             android:name=".OilActivity"
             android:label="Aceite"
             android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
+        <activity
+            android:name=".DocsActivity"
+            android:label="Documentos"
+            android:windowSoftInputMode="adjustPan"
+            android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
+        <activity
+            android:name=".WifiActivity"
+            android:label="WiFi"
+            android:configChanges="orientation|screenSize|keyboardHidden|locale" />
+
+        <service android:name=".WifiKeeper" />
 
         <receiver android:name=".GreeterService$BootReceiver">
             <intent-filter>

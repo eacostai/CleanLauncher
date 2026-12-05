@@ -12,6 +12,9 @@ final class Speech {
 
     private Speech() { }
 
+    /** Prefix for a free sentence in the clip list (text-to-speech only, no recorded clip). */
+    static final String SAY = "say:";
+
     static String text(Context c, List<String> clips) {
         String name = Profile.name(c);
         String who = name.isEmpty() ? "" : ", " + name;
@@ -24,6 +27,7 @@ final class Speech {
     }
 
     private static String phrase(String clip, String who) {
+        if (clip.startsWith(SAY)) return clip.substring(SAY.length());
         switch (clip) {
             case "v_greet_morning": return "¡Buenos días" + who + "! Bienvenido.";
             case "v_greet_afternoon": return "¡Buenas tardes" + who + "! Bienvenido.";
@@ -31,7 +35,6 @@ final class Speech {
             case "v_greet_monday": return "¡Hola" + who + "! Arrancó la semana: hoy es lunes.";
             case "v_maintenance": return "Revisa el aceite, el agua del radiador y el líquido de frenos.";
             case "v_seatbelt": return "Ponte el cinturón de seguridad.";
-            case "v_picoplaca": return "Hoy es miércoles: recuerda el pico y placa.";
             case "v_careful": return "Maneja con cuidado. ¡Buen viaje!";
             case "v_oil_soon": return "Se acerca el cambio de aceite: quedan menos de quinientos kilómetros.";
             case "v_oil_due": return "Ya toca el cambio de aceite.";
